@@ -13,6 +13,7 @@ vi.mock('../../config/config', async (importOriginal) => ({
   NFT_BOOK_LISTING_NOTIFICATION_CHANNEL_ID: 'CLISTING',
   NFT_BOOK_LISTING_HELD_MENTION_SLACK_USER_IDS: ['UHELD'],
   PUBLISHING_SLACK_BOT_TOKEN: 'xoxb-test',
+  PUBLISHING_SLACK_SIGNING_SECRET: 'test-signing-secret',
 }));
 
 vi.mock('axios', () => ({
@@ -56,8 +57,17 @@ function getPostedMessages() {
   return postMock.mock.calls.map(([url, body, options]) => {
     expect(url).toBe(POST_MESSAGE_URL);
     expect((options as any).headers.Authorization).toBe('Bearer xoxb-test');
-    return body as Record<string, string>;
+    return body as Record<string, any>;
   });
+}
+
+function getReviewButtons(message: Record<string, any>) {
+  const actions = message.blocks?.find((b: any) => b.block_id === 'listing_review');
+  return (actions?.elements || []).map((e: any) => JSON.parse(e.value));
+}
+
+function flushReplies() {
+  return new Promise((resolve) => { setImmediate(resolve); });
 }
 
 describe('listing notifications', () => {
@@ -78,6 +88,8 @@ describe('listing notifications', () => {
     expect(headline.text).not.toContain('<@');
     expect(details.thread_ts).toBe('111.222');
     expect(details.text).toContain('*AI Review:*');
+    await flushReplies();
+    expect(postMock).toHaveBeenCalledTimes(2);
   });
 
   it('mentions reviewers when the AI screen asks for human review', async () => {
@@ -85,8 +97,19 @@ describe('listing notifications', () => {
       ...baseParams,
       aiReview: verdictOf({ needsHumanReview: true }),
     });
-    const [headline] = getPostedMessages();
+    await flushReplies();
+    const [headline, details, review] = getPostedMessages();
     expect(headline.text).toMatch(/^<@UHELD> 👀 Published, but the AI screen requests human review/);
+    expect(headline.blocks).toBeUndefined();
+    expect(details.text).toContain('*AI Review:*');
+    expect(details.blocks).toBeUndefined();
+    expect(review.thread_ts).toBe('111.222');
+    expect(getReviewButtons(review)).toEqual([
+      { classId: '0xclass', action: 'approve_with_ads' },
+      { classId: '0xclass', action: 'approve_no_ads' },
+      { classId: '0xclass', action: 'approve_hidden' },
+      { classId: '0xclass', action: 'reject' },
+    ]);
   });
 
   it('mentions reviewers on a held listing and keeps the command readable', async () => {
@@ -94,9 +117,42 @@ describe('listing notifications', () => {
       ...baseParams,
       aiReview: verdictOf({ action: 'stop_sale_review' }),
     });
-    const [headline] = getPostedMessages();
+    await flushReplies();
+    const [headline, , review] = getPostedMessages();
     expect(headline.text).toMatch(/^<@UHELD> 🚫 Held for review/);
     expect(headline.text).toContain('/book approve 0xclass approve_with_ads|');
+    expect(getReviewButtons(review)).toHaveLength(4);
+  });
+
+  it('posts the buttons only after the details, without holding up the listing', async () => {
+    let finishDetails: (value: unknown) => void = () => {};
+    postMock
+      .mockResolvedValueOnce({ data: { ok: true, ts: '111.222' } })
+      .mockReturnValueOnce(new Promise((resolve) => { finishDetails = resolve; }));
+    await sendNFTBookNewListingSlackNotification({
+      ...baseParams,
+      aiReview: verdictOf({ action: 'stop_sale_review' }),
+    });
+    await flushReplies();
+    expect(postMock).toHaveBeenCalledTimes(2);
+    finishDetails({ data: { ok: true, ts: '111.333' } });
+    await flushReplies();
+    expect(getReviewButtons(getPostedMessages()[2])).toHaveLength(4);
+  });
+
+  it('still posts the buttons when the details fail', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    postMock
+      .mockResolvedValueOnce({ data: { ok: true, ts: '111.222' } })
+      .mockResolvedValueOnce({ data: { ok: false, error: 'msg_too_long' } });
+    await sendNFTBookNewListingSlackNotification({
+      ...baseParams,
+      aiReview: verdictOf({ action: 'stop_sale_review' }),
+    });
+    await flushReplies();
+    expect(getReviewButtons(getPostedMessages()[2])).toHaveLength(4);
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
   });
 
   it('escapes the user-supplied book name', async () => {
@@ -160,6 +216,8 @@ describe('listing notifications', () => {
     });
     const [headline, details] = getPostedMessages();
     expect(headline.text).toMatch(/^✅ Published/);
+    await flushReplies();
+    expect(postMock).toHaveBeenCalledTimes(2);
     expect(details.text).toContain('⚠️ AI review failed');
   });
 
