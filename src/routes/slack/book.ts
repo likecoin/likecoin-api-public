@@ -47,7 +47,9 @@ import {
 } from '../../util/api/likernft/book/tipping';
 import { FieldValue, likeNFTBookCollection } from '../../util/firebase';
 import publisher from '../../util/gcloudPub';
-import { BOOK3_HOSTNAME, ISO_ALPHA2_COUNTRY_CODES, PUBSUB_TOPIC_MISC } from '../../constant';
+import {
+  BOOK3_HOSTNAME, BOOK_REJECTED_STATUS, ISO_ALPHA2_COUNTRY_CODES, PUBSUB_TOPIC_MISC,
+} from '../../constant';
 import { expandRestrictedTerritories } from '../../util/api/likernft/book/restrictedTerritories';
 import { updateAirtablePublicationRecord } from '../../util/airtable';
 import { splitByComma } from '../../util/misc';
@@ -201,7 +203,7 @@ export async function approveBook(
         isApprovedForSale: false,
         isApprovedForIndexing: false,
         isApprovedForAds: false,
-        approvalStatus: 'rejected',
+        approvalStatus: BOOK_REJECTED_STATUS,
       };
       break;
     default:
