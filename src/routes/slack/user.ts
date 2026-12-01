@@ -15,6 +15,7 @@ import {
   parseUserUnlimitedUploadQuery,
   setUserUnlimitedSponsoredUpload,
 } from '../../util/api/likernft/book/unlimitedUpload';
+import { ValidationError } from '../../util/ValidationError';
 import publisher from '../../util/gcloudPub';
 import { PUBSUB_TOPIC_MISC } from '../../constant';
 
@@ -39,9 +40,8 @@ async function getUserInfo(req, res, query) {
     if (bookUser) {
       userInfo.bookInfo = bookUser;
     }
-  } else if (queryType !== 'user' && !userDoc) {
-    throw new Error('Invalid query, user not found');
   }
+  if (!userDoc && !userInfo.bookInfo) throw new ValidationError(`User not found: ${query}`);
   if (userDoc) {
     const user = userDoc.id;
     userInfo = { user, ...userInfo };

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Router } from 'express';
 
 import bookRouter from '../../src/routes/slack/book';
 import indexerRouter from '../../src/routes/slack/nft-indexer';
@@ -7,16 +6,7 @@ import paymentRouter from '../../src/routes/slack/payment';
 import plusRouter from '../../src/routes/slack/plus';
 import userRouter from '../../src/routes/slack/user';
 import walletRouter from '../../src/routes/slack/wallet';
-
-// Calls the route's last handler directly, skipping slackTokenChecker.
-async function runSlackCommand(router: Router, body: Record<string, string>) {
-  const layer = (router as any).stack.find((l: any) => l.route);
-  const handler = layer.route.stack[layer.route.stack.length - 1].handle;
-  let payload: any;
-  const res = { json: (data: unknown) => { payload = data; } };
-  await handler({ body }, res);
-  return JSON.stringify(payload);
-}
+import { runSlackCommand } from '../stub/slack';
 
 describe.each([
   ['/user', userRouter],
