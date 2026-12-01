@@ -586,8 +586,10 @@ export function isBookVisibleToReaders(book: {
   isHidden?: boolean;
   isPendingReview?: boolean;
   prices?: { isUnlisted?: boolean }[];
-}) {
-  return !book.isHidden && !book.isPendingReview && !isBookUnlisted(book.prices);
+}, { shouldIncludeUnlisted = false } = {}) {
+  return !book.isHidden
+    && !book.isPendingReview
+    && (shouldIncludeUnlisted || !isBookUnlisted(book.prices));
 }
 
 export function filterNFTBookListingInfo(

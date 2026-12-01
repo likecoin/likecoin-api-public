@@ -25,6 +25,12 @@ const get = (path: string) => axiosist
   .get(path)
   .catch((err: any) => err.response);
 
+const listIds = async (query: string) => {
+  const res = await get(`${BASE_URL}/list?limit=100&${query}`);
+  expect(res.status).toBe(200);
+  return res.data.list.map((b: any) => b.classId);
+};
+
 async function makeNFTBookStub(classId: string, overrides: Record<string, unknown> = {}) {
   await likeNFTBookCollection.doc(classId).set({
     classId,
@@ -121,6 +127,39 @@ describe('unlisted books in the listings', () => {
     const ids = res.data.list.map((b: any) => b.classId);
     expect(ids).not.toContain(ID_ALL_UNLISTED);
     expect(ids).toContain(ID_PARTLY_UNLISTED);
+  });
+
+  describe('unlisted=1', () => {
+    it('keeps an all-unlisted book of the given wallet, along with the listed ones', async () => {
+      await makeNFTBookStub(ID_ALL_UNLISTED, { prices: [UNLISTED, UNLISTED] });
+      await makeNFTBookStub(ID_PARTLY_UNLISTED, { prices: [UNLISTED, LISTED] });
+      await makeNFTBookStub(ID_FREE, { prices: [UNLISTED], ownerWallet: 'wallet2' });
+
+      expect(await listIds('wallet=wallet1')).not.toContain(ID_ALL_UNLISTED);
+      const ids = await listIds('wallet=wallet1&unlisted=1');
+      expect(ids).toEqual(expect.arrayContaining([ID_ALL_UNLISTED, ID_PARTLY_UNLISTED]));
+      expect(ids).not.toContain(ID_FREE);
+    });
+
+    it('still drops hidden, pending and redirected books', async () => {
+      await makeNFTBookStub(ID_HIDDEN, { prices: [UNLISTED], isHidden: true });
+      await makeNFTBookStub(ID_VISIBLE, { prices: [UNLISTED], isPendingReview: true });
+      await makeNFTBookStub(ID_REDIRECTED, { prices: [UNLISTED], redirectClassId: ID_PAID });
+
+      const ids = await listIds('wallet=wallet1&unlisted=1');
+      expect(ids).not.toContain(ID_HIDDEN);
+      expect(ids).not.toContain(ID_VISIBLE);
+      expect(ids).not.toContain(ID_REDIRECTED);
+    });
+
+    it.each([
+      ['unlisted=1', 'without a wallet'],
+      ['wallet=wallet1&unlisted=1&library=1', 'with the library filter'],
+      ['wallet=wallet1&unlisted=true', 'with any other value'],
+    ])('rejects %s (%s)', async (query) => {
+      const res = await get(`${BASE_URL}/list?${query}`);
+      expect(res.status).toBe(400);
+    });
   });
 
   // The class endpoint is deliberately exempt: a purchase link or QR code to a
@@ -237,12 +276,6 @@ describe('GET /list?keyword=', () => {
     await makeNFTBookStub(ID_PARTIAL, { keywords: [`${KEYWORD}計劃`], timestamp: ts(2000) });
     await makeNFTBookStub(ID_NONE, { timestamp: ts(1000) });
   }
-
-  const listIds = async (query: string) => {
-    const res = await get(`${BASE_URL}/list?limit=100&${query}`);
-    expect(res.status).toBe(200);
-    return res.data.list.map((b: any) => b.classId);
-  };
 
   it('returns only books with an exact keyword match', async () => {
     await seedKeywordBooks();
