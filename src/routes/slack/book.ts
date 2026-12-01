@@ -376,9 +376,9 @@ Examples:
   \`${command} approve 0x1234...5678 \` - Approve for listing & ads (default)
   \`${command} approve 0x1234...5678  approve_with_ads\` - Approve for listing & ads
   \`${command} approve 0x1234...5678  approve_no_ads\` - Approve for listing (no ads)
-  \`${command} approve 0x1234...5678  approve_hidden\` - Approve but keep hidden (no ads)
+  \`${command} approve 0x1234...5678  approve_hidden\` - Unlist; purchasable by URL only (no ads)
   \`${command} approve 0x1234...5678  pending_review\` - Hold for review; 404 to public until approved
-  \`${command} approve 0x1234...5678  reject\` - Reject/hide listing
+  \`${command} approve 0x1234...5678  reject\` - Reject; 404 to public, owner & moderators excepted
   \`${command} approve 0x1234...5678  geoblock\` - Restrict purchase in HK & CN (default countries; approval flags untouched)
   \`${command} approve 0x1234...5678  geoblock JP\` - Restrict purchase in the given 2-letter ISO country (GB, not UK)
   \`${command} approve 0x1234...5678  geoblock HK,JP,GB\` - Restrict several countries; replaces the whole list, HK still implies CN
