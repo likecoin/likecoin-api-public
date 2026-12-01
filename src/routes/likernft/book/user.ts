@@ -177,7 +177,7 @@ router.post(
           business_profile: {
             ...(likerId && {
               name: `@${likerId}`,
-              url: `https://${BOOK3_HOSTNAME}/store?owner_wallet=${wallet}`,
+              url: `https://${BOOK3_HOSTNAME}/store/@${likerId}`,
             }),
           },
           settings: {
