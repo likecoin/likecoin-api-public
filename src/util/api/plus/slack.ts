@@ -5,6 +5,7 @@ import {
   getUserWithCivicLikerPropertiesByWallet,
 } from '../users/getPublicInfo';
 import { findUserDocByQuery } from '../users';
+import { resolveUserDocByHandle } from '../users/handle';
 import { getBookUserInfo } from '../likernft/book/user';
 import { ValidationError } from '../../ValidationError';
 import type { LikerPlusData } from '../../../types/user';
@@ -291,22 +292,20 @@ export async function listPlusAffiliates(): Promise<PlusAffiliateListEntry[]> {
   }));
 }
 
-// The affiliate is matched by internal user id only, never by handle,
-// so the stored value is always exactly the id that was typed.
-export async function setUserPlusAffiliate(query: string, affiliateId: string) {
+export async function setUserPlusAffiliate(query: string, affiliateQuery: string) {
   const { userDoc } = await findUserDocByQuery(query);
   if (!userDoc) throw new ValidationError(`User not found: ${query}`);
 
-  const affiliateDoc = await userCollection.doc(affiliateId).get();
-  const affiliateData = affiliateDoc.data();
-  if (!affiliateDoc.exists || !affiliateData || affiliateData.isDeleted) {
-    throw new ValidationError(`Affiliate not found: ${affiliateId}`);
+  const affiliateDoc = await resolveUserDocByHandle(affiliateQuery);
+  const affiliateData = affiliateDoc?.data();
+  if (!affiliateDoc || !affiliateData || affiliateData.isDeleted) {
+    throw new ValidationError(`Affiliate not found: ${affiliateQuery}`);
   }
   const affiliateWallet = affiliateData.evmWallet || affiliateData.likeWallet;
   const affiliateBookUser = affiliateWallet ? await getBookUserInfo(affiliateWallet) : null;
   const affiliateConfig = affiliateBookUser?.affiliateConfig;
   if (!affiliateConfig?.active) {
-    throw new ValidationError(`Affiliate ${affiliateId} has no active affiliate config`);
+    throw new ValidationError(`Affiliate ${affiliateQuery} has no active affiliate config`);
   }
 
   const plusAffiliateFrom = affiliateDoc.id;

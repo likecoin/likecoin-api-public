@@ -95,9 +95,9 @@ router.post(
         return;
       }
       if (subcommand === 'set') {
-        // /plus affiliate set <email|userId|wallet> <affiliateUserId>
+        // /plus affiliate set <email|handle|userId|wallet> <affiliateHandle|affiliateUserId>
         if (params.length < 3) {
-          throw new Error(`Invalid params length. Usage: ${command} affiliate set <email|userId|wallet> <affiliateUserId>`);
+          throw new Error(`Invalid params length. Usage: ${command} affiliate set <email|handle|userId|wallet> <affiliateHandle|affiliateUserId>`);
         }
         const result = await setUserPlusAffiliate(params[1], params[2]);
         const voices = result.customVoices
@@ -117,9 +117,9 @@ router.post(
     },
 
     set: async ({ command, params, res }) => {
-      // /plus set vip <email|userId|wallet>
+      // /plus set vip <email|handle|userId|wallet>
       if (params[0] !== 'vip' || params.length < 2) {
-        throw new Error(`Invalid set command. Usage: ${command} set vip <email|userId|wallet>`);
+        throw new Error(`Invalid set command. Usage: ${command} set vip <email|handle|userId|wallet>`);
       }
       const result = await setUserVIPPlus(params[1]);
       res.json({
@@ -144,10 +144,10 @@ Create linkage between a Stripe subscription and an evmWallet.
 \`${command} affiliate list\`
 List active affiliates with their internal user ID, display name and voice count.
 
-\`${command} affiliate set <email|userId|wallet> <affiliateUserId>\`
-Set the user's Plus affiliate, which decides whose custom voices they get. Both user IDs are internal IDs, not handles; the affiliate must have an active config.
+\`${command} affiliate set <email|handle|userId|wallet> <affiliateHandle|affiliateUserId>\`
+Set the user's Plus affiliate, which decides whose custom voices they get. The affiliate must have an active config; its internal user ID is what gets stored.
 
-\`${command} set vip <email|userId|wallet>\`
+\`${command} set vip <email|handle|userId|wallet>\`
 Grant VIP Plus until 2046-06-30, outside Stripe and RevenueCat. Only for users without an active Plus (including trial, app and shared); an expired record is overwritten.
 
 *Examples:*

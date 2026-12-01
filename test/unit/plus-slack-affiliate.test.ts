@@ -165,6 +165,16 @@ describe('setUserPlusAffiliate', () => {
     expect(await getPlusAffiliateFrom(userId)).toBe(AFFILIATE_ACTIVE.id);
   });
 
+  it.each([
+    ['handle', 'psaffrenamed'],
+    ['handle with an @ prefix', '@psaffrenamed'],
+    ['internal id with an @ prefix', `@${AFFILIATE_ACTIVE.id}`],
+  ])('stores the internal id of an affiliate given by %s', async (_label, affiliate) => {
+    const result = await setUserPlusAffiliate(TARGET_BY_ID.id, affiliate);
+    expect(result.plusAffiliateFrom).toBe(AFFILIATE_ACTIVE.id);
+    expect(await getPlusAffiliateFrom(TARGET_BY_ID.id)).toBe(AFFILIATE_ACTIVE.id);
+  });
+
   it('rejects a target user that does not exist', async () => {
     await expect(setUserPlusAffiliate('nobody@example.com', AFFILIATE_ACTIVE.id))
       .rejects.toThrow('User not found');
@@ -172,8 +182,6 @@ describe('setUserPlusAffiliate', () => {
 
   it.each([
     ['does not exist', 'psaffnobody', 'Affiliate not found'],
-    ['is only a handle', 'psaffrenamed', 'Affiliate not found'],
-    ['is given with an @ prefix', `@${AFFILIATE_ACTIVE.id}`, 'Affiliate not found'],
     ['has an inactive config', AFFILIATE_INACTIVE.id, 'no active affiliate config'],
     ['has no config', AFFILIATE_NO_CONFIG.id, 'no active affiliate config'],
   ])('rejects an affiliate that %s without writing', async (_label, affiliate, message) => {
