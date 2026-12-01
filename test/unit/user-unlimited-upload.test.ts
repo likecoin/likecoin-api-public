@@ -7,8 +7,13 @@ import {
   parseUserUnlimitedUploadQuery,
   setUserUnlimitedSponsoredUpload,
 } from '../../src/util/api/likernft/book/unlimitedUpload';
+import { clearHandleCache } from '../../src/util/api/users/handle';
 import { getRemainingQuota } from '../../src/util/api/arweave/quota';
-import { likeNFTBookUserCollection, userCollection } from '../../src/util/firebase';
+import {
+  likeNFTBookUserCollection,
+  likerIdHandleCollection,
+  userCollection,
+} from '../../src/util/firebase';
 
 const EVM_WALLET = checksumAddress(`0x${'a7'.repeat(20)}`);
 const LIKE_WALLET = `like1${'q'.repeat(38)}`;
@@ -25,8 +30,11 @@ async function getStored(wallet: string) {
 }
 
 beforeEach(async () => {
+  clearHandleCache();
   await Promise.all(USERS.map(([id, data]) => (
     userCollection.doc(id).set({ displayName: id, ...data }))));
+  await Promise.all(['uurenamed', 'uualias'].map((handle) => (
+    likerIdHandleCollection.doc(handle).set({ userId: 'uuemail' } as any))));
   await likeNFTBookUserCollection.doc(EVM_WALLET).set({
     sponsoredUploadCount: 3,
   } as any);
@@ -69,6 +77,20 @@ describe('setUserUnlimitedSponsoredUpload', () => {
     expect(await getRemainingQuota(EVM_WALLET)).toEqual({ isUnlimited: true });
   });
 
+  it.each([
+    ['current handle', 'uurenamed'],
+    ['current handle with an @ prefix and other casing', '@UURenamed'],
+    ['previous handle', 'uualias'],
+  ])('sets the flag on a renamed user found by %s', async (_label, query) => {
+    const result = await setUserUnlimitedSponsoredUpload({
+      query,
+      isUnlimitedSponsoredUpload: true,
+    });
+
+    expect(result).toEqual({ user: 'uuemail', wallet: EVM_WALLET, isUnlimitedSponsoredUpload: true });
+    expect(await getStored(EVM_WALLET)).toMatchObject({ isUnlimitedSponsoredUpload: true });
+  });
+
   it('falls back to likeWallet and creates the book user doc', async () => {
     const result = await setUserUnlimitedSponsoredUpload({ query: 'uulike', isUnlimitedSponsoredUpload: true });
 
@@ -86,6 +108,7 @@ describe('setUserUnlimitedSponsoredUpload', () => {
 
   it.each([
     ['does not exist', 'nobody@example.com'],
+    ['has an unknown handle', 'uunobody'],
     ['is deleted', 'uudeleted'],
   ])('rejects a user that %s', async (_label, query) => {
     await expect(setUserUnlimitedSponsoredUpload({ query, isUnlimitedSponsoredUpload: true }))

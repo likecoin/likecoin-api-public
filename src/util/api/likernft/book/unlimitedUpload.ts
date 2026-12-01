@@ -13,7 +13,7 @@ export interface UserUnlimitedUploadResult {
   isUnlimitedSponsoredUpload: boolean;
 }
 
-export const getUserUnlimitedUploadUsage = (command: string) => `${command} unlimited-upload <email|userId|wallet> <on|off>`;
+export const getUserUnlimitedUploadUsage = (command: string) => `${command} unlimited-upload <email|handle|userId|wallet> <on|off>`;
 
 export function parseUserUnlimitedUploadQuery(
   params: string[],
