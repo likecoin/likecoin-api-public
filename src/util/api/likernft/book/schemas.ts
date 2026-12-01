@@ -296,12 +296,21 @@ export type BookListPaginationQuery = z.infer<typeof BookListPaginationQuerySche
 
 export const BookListQuerySchema = BookListPaginationQuerySchema.extend({
   wallet: z.string().optional(),
+  // Adds fully unlisted books rather than narrowing to them, for a publisher's storefront.
+  unlisted: z.literal('1').optional(),
   chain: z.string().default('base'),
   // Book pages show keywords as hashtags, so a copied `#絕版重生` should still match.
   keyword: z.string()
     .transform((v) => v.trim().replace(/^#+/, '').trim() || undefined)
     .optional(),
-});
+}).refine(
+  ({ unlisted, wallet }) => !unlisted || !!wallet,
+  { message: 'UNLISTED_REQUIRES_WALLET', path: ['unlisted'] },
+).refine(
+  // An unlisted book can't be borrowed, so it never belongs in the library.
+  ({ unlisted, library }) => !unlisted || !library,
+  { message: 'UNLISTED_EXCLUDES_LIBRARY', path: ['unlisted'] },
+);
 export type BookListQuery = z.infer<typeof BookListQuerySchema>;
 
 export const BookListModeratedQuerySchema = z.object({

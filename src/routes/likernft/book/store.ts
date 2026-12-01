@@ -224,20 +224,22 @@ router.get('/catalog/stripe', validateQuery(BookCatalogQuerySchema), async (req,
   }
 });
 
-// The list endpoints differ in how the page was queried, never in what a viewer
-// may see, so the visibility rule lives here rather than in each of them. A
-// redirected book is dropped from every list, owner or not, and so is any
-// product type the caller did not ask for.
+// The list endpoints differ in how the page was queried, not in what a viewer may see,
+// so the visibility rule lives here rather than in each of them.
+// The exception is a publisher's storefront, which may ask for unlisted books.
+// A redirected book is dropped from every list, owner or not,
+// and so is any product type the caller did not ask for.
 function toVisibleListingInfos(
   bookInfos: NFTBookListingInfo[],
   req: Pick<Request, 'user'>,
   productType: BookListPaginationQuery['productType'],
+  visibilityOptions?: Parameters<typeof isBookVisibleToReaders>[1],
 ) {
   return bookInfos.flatMap((b: NFTBookListingInfo) => {
     const { redirectClassId, moderatorWallets = [], ownerWallet } = b;
     if (redirectClassId || !matchesProductTypeFilter(b, productType)) return [];
     const isAuthorized = checkIsAuthorized({ ownerWallet, moderatorWallets }, req);
-    if (!isAuthorized && !isBookVisibleToReaders(b)) return [];
+    if (!isAuthorized && !isBookVisibleToReaders(b, visibilityOptions)) return [];
     return [filterNFTBookListingInfo(b, isAuthorized)];
   });
 }
@@ -253,6 +255,7 @@ router.get('/list', jwtOptionalAuth('read:nftbook'), validateQuery(BookListQuery
       limit,
       key,
       productType,
+      unlisted,
     } = req.query;
     const conditions = {
       ownerWallet: wallet,
@@ -265,7 +268,9 @@ router.get('/list', jwtOptionalAuth('read:nftbook'), validateQuery(BookListQuery
     };
 
     const ownedBookInfos = await listLatestNFTBookInfo(conditions);
-    const list = toVisibleListingInfos(ownedBookInfos, req, productType);
+    const list = toVisibleListingInfos(ownedBookInfos, req, productType, {
+      shouldIncludeUnlisted: unlisted === '1',
+    });
     // Use the unfiltered Firestore result for the cursor — filtered-out
     // docs (hidden / redirected) must not end pagination early. Coalesce to
     // null so the response shape matches `nextKey: number | null` even when
