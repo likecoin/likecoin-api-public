@@ -230,4 +230,14 @@ describe('listing notifications', () => {
     const [message] = getPostedMessages();
     expect(message.text).toMatch(/^✅ Approved for Listing & Ads《Test Book》/);
   });
+
+  it('describes hidden approvals instead of showing the raw action', async () => {
+    await sendNFTBookApprovalUpdateSlackNotification({
+      classId: '0xclass',
+      className: 'Test Book',
+      action: 'approve_hidden',
+    });
+    const [message] = getPostedMessages();
+    expect(message.text).toMatch(/^🙈 Approved but hidden《Test Book》/);
+  });
 });

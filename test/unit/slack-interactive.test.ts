@@ -92,13 +92,13 @@ describe('POST /slack/interactive', () => {
     expect(approveMock).toHaveBeenCalledWith('0xclass', 'approve_no_ads', 'UADMIN');
     const [[url, pending], [, done]] = responseMock.mock.calls;
     expect(url).toBe(RESPONSE_URL);
-    expect((pending.blocks as any[])[1].elements[0].text).toMatch(/^<@UADMIN> ⏳ is running `approve_no_ads`/);
+    expect((pending.blocks as any[])[1].elements[0].text).toMatch(/^<@UADMIN> ⏳ is running `Approve \(no ads\)`/);
     expect(done.replace_original).toBe(true);
     expect(done.text).toBe('headline');
     const blocks = done.blocks as any[];
     expect(blocks.map((b) => b.block_id)).not.toContain('listing_review');
     expect(blocks[0].block_id).toBe('headline');
-    expect(blocks[1].elements[0].text).toMatch(/^<@UADMIN> ran `approve_no_ads` <!date\^\d+\^/);
+    expect(blocks[1].elements[0].text).toMatch(/^<@UADMIN> ran `Approve \(no ads\)` <!date\^\d+\^/);
   });
 
   it('tells a user outside the allow list and leaves the listing alone', async () => {

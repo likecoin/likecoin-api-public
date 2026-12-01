@@ -162,7 +162,7 @@ export function getReviewedListingBlocks(
       type: 'context',
       elements: [{
         type: 'mrkdwn',
-        text: `<@${userId}> ${verb} \`${action}\` <!date^${seconds}^{date_short_pretty} {time}|${reviewedAt.toISOString()}>`,
+        text: `<@${userId}> ${verb} \`${LISTING_REVIEW_BUTTON_LABELS[action]}\` <!date^${seconds}^{date_short_pretty} {time}|${reviewedAt.toISOString()}>`,
       }],
     },
   ];
@@ -309,6 +309,9 @@ export async function sendNFTBookApprovalUpdateSlackNotification({
         break;
       case 'approve_no_ads':
         actionText = '✓ Approved for Listing (No Ads)';
+        break;
+      case 'approve_hidden':
+        actionText = '🙈 Approved but hidden';
         break;
       case 'reject':
         actionText = '❌ Rejected/Hidden';
