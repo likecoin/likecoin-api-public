@@ -116,7 +116,7 @@ router.post(
     help: ({ command, res }) => {
       res.json({
         response_type: 'ephemeral',
-        text: `\`${command} get \${liker id}\` Get user info e.g. \`${command} get likerid\`
+        text: `\`${command} get \${handle or liker id}\` Get user info e.g. \`${command} get likerid\`
 \`${command} find \${param}\` Find user by email/wallet/cosmosWallet e.g. \`${command} find team@like.co\`
 \`${getUserUnlimitedUploadUsage(command)}\` Exempt user's wallet from daily Arweave sponsored upload limits (isUnlimitedSponsoredUpload) e.g. \`${command} unlimited-upload team@like.co on\``,
       });

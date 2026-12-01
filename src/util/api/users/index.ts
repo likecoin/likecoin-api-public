@@ -19,7 +19,7 @@ import {
   FieldValue,
 } from '../../firebase';
 import { ValidationError } from '../../ValidationError';
-import { isHandleAvailable } from './handle';
+import { isHandleAvailable, resolveUserDocByHandle } from './handle';
 import { jwtSign } from '../../jwt';
 import { verifyCosmosSignInPayload } from '../../cosmos';
 import { maskString } from '../../misc';
@@ -474,16 +474,15 @@ function getUserQueryType(query: string): UserQueryType {
   return 'user';
 }
 
-// Matches exactly as typed, for admin lookups: a liker ID against the document id
-// only (no handle resolution), and wallets without checksumming.
+// For admin lookups: emails and wallets match exactly as typed, without checksumming.
 export async function findUserDocByQuery(query: string): Promise<{
   queryType: UserQueryType;
   userDoc?: DocumentSnapshot<UserData>;
 }> {
   const queryType = getUserQueryType(query);
   if (queryType === 'user') {
-    const userDoc = await dbRef.doc(query).get();
-    return { queryType, userDoc: userDoc.exists ? userDoc : undefined };
+    const userDoc = await resolveUserDocByHandle(query);
+    return { queryType, userDoc: userDoc?.exists ? userDoc : undefined };
   }
   const snapshot = await dbRef.where(queryType, '==', query).limit(1).get();
   return { queryType, userDoc: snapshot.docs[0] };
