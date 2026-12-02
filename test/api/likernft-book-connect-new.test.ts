@@ -58,4 +58,13 @@ describe('POST /likernft/book/user/connect/new', () => {
     expect(res.status).toBe(200);
     expect(mockAccountsCreate.mock.calls[0][0].business_profile.name).toBe('@connectblank');
   });
+
+  it('sets 3OOK.COM as statement descriptor', async () => {
+    const wallet = mockEVMAddress(0xc3);
+    await seedUser('connectdescriptor', wallet, 'Publisher');
+    const res = await post(wallet);
+    expect(res.status).toBe(200);
+    const params = mockAccountsCreate.mock.calls[0][0];
+    expect(params.settings.payments.statement_descriptor).toBe('3OOK.COM');
+  });
 });

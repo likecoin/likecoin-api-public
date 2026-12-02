@@ -181,6 +181,9 @@ router.post(
             }),
           },
           settings: {
+            payments: {
+              statement_descriptor: '3OOK.COM',
+            },
             payouts: {
               schedule: {
                 interval: 'monthly',
