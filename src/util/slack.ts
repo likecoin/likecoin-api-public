@@ -4,6 +4,7 @@ import { getBook3NFTClassPageURL } from './liker-land';
 import {
   getAuthorNameFromMetadata,
   getLocalizedTextWithFallback,
+  getNFTBookStoreClassPageURL,
   getNFTBookStoreSendPageURL,
   getPublisherNameFromMetadata,
 } from './api/likernft/book';
@@ -15,6 +16,7 @@ import {
 import {
   NFT_BOOK_LISTING_HELD_MENTION_SLACK_USER_IDS,
   NFT_BOOK_LISTING_NOTIFICATION_CHANNEL_ID,
+  NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID,
   NFT_BOOK_SALES_NOTIFICATION_WEBHOOK,
   NFT_BOOK_SALES_INVALID_CHANNEL_ID_NOTIFICATION_WEBHOOK,
   NFT_BOOK_SALES_OUT_OF_STOCK_NOTIFICATION_WEBHOOK,
@@ -395,6 +397,76 @@ export async function sendNFTBookSalesSlackNotification({
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error(err);
+  }
+}
+
+export interface MerchSalesSlackItem {
+  classId: string;
+  productName: string;
+  priceName: string;
+  quantity: number;
+  unitPriceWithCurrency: string;
+  isPlusPrice?: boolean;
+}
+
+// One message per order rather than per line, since the lines share one payment and shipment.
+export async function sendMerchSalesSlackNotification({
+  paymentId,
+  paymentIntentId,
+  email,
+  items,
+  totalWithCurrency,
+  shippingCostWithCurrency,
+  shippingCountry,
+  from = '',
+}: {
+  paymentId: string;
+  paymentIntentId?: string;
+  email: string | null;
+  items: MerchSalesSlackItem[];
+  totalWithCurrency: string;
+  shippingCostWithCurrency?: string;
+  shippingCountry?: string;
+  from?: string;
+}) {
+  try {
+    const itemLines = items.map(({
+      classId, productName, priceName, quantity, unitPriceWithCurrency, isPlusPrice,
+    }) => {
+      const productLink = getBook3NFTClassPageURL({ classId });
+      const ordersLink = getNFTBookStoreClassPageURL(classId);
+      return `• <${productLink}|${escapeSlackText(productName)}> (${escapeSlackText(priceName)}): ${quantity} × ${unitPriceWithCurrency}${isPlusPrice ? ' (member price)' : ''} · <${ordersLink}|Orders>`;
+    });
+    const shippingText = shippingCostWithCurrency ? ` incl. ${shippingCostWithCurrency} shipping` : '';
+    const paymentLink = getStripePaymentDashboardURL(paymentIntentId, paymentId);
+    const text = [
+      `🛍️ *Merch Sales Notification*${IS_TESTNET ? ' (testnet)' : ''}`,
+      ...itemLines,
+      `Total *${totalWithCurrency}*${shippingText}, shipping to ${shippingCountry || 'N/A'}`,
+      `Buyer: ${escapeSlackText(email || 'N/A')}${from ? ` · Channel: ${escapeSlackText(from)}` : ''}`,
+      `Payment: <${paymentLink}|${paymentId}>`,
+    ].join('\n');
+    if (PUBLISHING_SLACK_BOT_TOKEN && NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID) {
+      await postSlackBotMessage({ channel: NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID, text });
+      return;
+    }
+    // Without the bot channel, keep reporting through the book webhook so no sale goes unannounced.
+    if (!NFT_BOOK_SALES_NOTIFICATION_WEBHOOK) return;
+    await axios.post(NFT_BOOK_SALES_NOTIFICATION_WEBHOOK, {
+      network: IS_TESTNET ? 'testnet' : 'mainnet',
+      className: `🛍️ Merch: ${items.map((i) => `${i.productName} × ${i.quantity}`).join(', ')}`,
+      classLink: getBook3NFTClassPageURL({ classId: items[0].classId }),
+      email: email || 'N/A',
+      paymentLink: getNFTBookStoreClassPageURL(items[0].classId),
+      priceName: items.map((i) => i.priceName).join(', '),
+      priceWithCurrency: totalWithCurrency,
+      method: 'Fiat',
+      from,
+    }, { timeout: SLACK_WEBHOOK_TIMEOUT_MS });
+  } catch (err) {
+    // Log the message only: an Axios error carries the webhook URL and buyer details in its config.
+    // eslint-disable-next-line no-console
+    console.error(`Merch sales Slack notification failed: ${(err as Error).message}`);
   }
 }
 

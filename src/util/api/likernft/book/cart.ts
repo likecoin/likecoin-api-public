@@ -53,7 +53,12 @@ import {
   createAirtableBookSalesRecordFromFreePurchase,
   createAirtableBookSalesRecordFromStripePaymentIntent,
 } from '../../../airtable';
-import { sendNFTBookOutOfStockSlackNotification, sendNFTBookSalesSlackNotification } from '../../../slack';
+import {
+  sendMerchSalesSlackNotification,
+  sendNFTBookOutOfStockSlackNotification,
+  sendNFTBookSalesSlackNotification,
+  type MerchSalesSlackItem,
+} from '../../../slack';
 import publisher from '../../../gcloudPub';
 import { type IntercomUserCustomAttributes, updateIntercomUserAttributes } from '../../../intercom';
 import {
@@ -435,6 +440,7 @@ export async function processNFTBookCart(
     const infoList = classInfos;
     const firstMerchItemIndex = infoList.findIndex((info) => isNonNFTProduct(info.listingData));
     const bookNames: string[] = [];
+    const merchSlackItems: MerchSalesSlackItem[] = [];
     let promoOwnerLikerId: string | undefined;
     let promoOwnerDisplayName: string | undefined;
     let promoOwnerVoices: { name: string; language?: string }[] | undefined;
@@ -557,8 +563,18 @@ export async function processNFTBookCart(
         session,
         hasShippingCost: itemIndex === firstMerchItemIndex,
       });
+      if (merch) {
+        merchSlackItems.push({
+          classId,
+          productName: merch.productName,
+          priceName,
+          quantity,
+          unitPriceWithCurrency: `${price} USD`,
+          isPlusPrice: merch.isPlusPrice,
+        });
+      }
       const notifications: Promise<any>[] = [
-        price > 0 ? sendNFTBookSalesSlackNotification({
+        price > 0 && !merch ? sendNFTBookSalesSlackNotification({
           classId,
           bookName,
           paymentId,
@@ -669,6 +685,21 @@ export async function processNFTBookCart(
         }).catch((err) => console.error(err)));
       }
       await Promise.all(notifications);
+    }
+
+    if (merchSlackItems.length) {
+      const sessionCurrency = (session?.currency || 'usd').toUpperCase();
+      const shippingCost = session?.shipping_cost?.amount_total;
+      await sendMerchSalesSlackNotification({
+        paymentId,
+        paymentIntentId: paymentIntent?.id,
+        email,
+        items: merchSlackItems,
+        totalWithCurrency: `${((amountTotal || 0) / 100).toFixed(2)} ${sessionCurrency}`,
+        shippingCostWithCurrency: shippingCost ? `${(shippingCost / 100).toFixed(2)} ${sessionCurrency}` : undefined,
+        shippingCountry: shipping.shippingDetails?.address?.country || undefined,
+        from,
+      });
     }
 
     // Buyer LIKE airdrop on the cart total. Keyed on the cart, not per item, and
