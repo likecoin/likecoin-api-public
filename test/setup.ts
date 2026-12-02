@@ -19,33 +19,38 @@ process.env.PLUS_SETTLE_ADMIN_TOKEN = 'test-plus-settle-admin-token';
 vi.mock('../../config/serviceAccountKey.json', () => ({}));
 
 // Mock firebase-admin
-vi.mock('firebase-admin', () => ({
-  default: {
-    apps: [],
-    initializeApp: vi.fn(() => ({
-      firestore: vi.fn(() => ({})),
-      storage: vi.fn(() => ({
-        bucket: vi.fn(() => ({})),
+vi.mock('firebase-admin', () => {
+  const firestore = {
+    FieldValue: {
+      serverTimestamp: vi.fn(() => ({ toDate: vi.fn(() => new Date()) })),
+      increment: vi.fn((n: number) => n),
+      arrayUnion: vi.fn((...items: unknown[]) => items),
+      arrayRemove: vi.fn((...items: unknown[]) => items),
+      delete: vi.fn(() => null),
+    },
+    Timestamp: {
+      now: vi.fn(() => ({ toDate: vi.fn(() => new Date()) })),
+      fromDate: vi.fn((d: Date) => ({ toDate: vi.fn(() => d) })),
+    },
+  };
+  return {
+    // Named too, for modules that `import { firestore } from 'firebase-admin'`
+    firestore,
+    default: {
+      apps: [],
+      initializeApp: vi.fn(() => ({
+        firestore: vi.fn(() => ({})),
+        storage: vi.fn(() => ({
+          bucket: vi.fn(() => ({})),
+        })),
       })),
-    })),
-    credential: {
-      cert: vi.fn(() => ({})),
-    },
-    firestore: {
-      FieldValue: {
-        serverTimestamp: vi.fn(() => ({ toDate: vi.fn(() => new Date()) })),
-        increment: vi.fn((n: number) => n),
-        arrayUnion: vi.fn((...items: unknown[]) => items),
-        arrayRemove: vi.fn((...items: unknown[]) => items),
-        delete: vi.fn(() => null),
+      credential: {
+        cert: vi.fn(() => ({})),
       },
-      Timestamp: {
-        now: vi.fn(() => ({ toDate: vi.fn(() => new Date()) })),
-        fromDate: vi.fn((d: Date) => ({ toDate: vi.fn(() => d) })),
-      },
+      firestore,
     },
-  },
-}));
+  };
+});
 
 // Mock src/util/firebase with in-memory stub
 vi.mock('../src/util/firebase', () => ({

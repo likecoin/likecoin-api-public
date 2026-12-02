@@ -10,6 +10,9 @@ const {
   mockCreateGiftSales,
   mockUpdateGiftSales,
   mockCreateSubscriptionPayment,
+  mockPlusSlackNotification,
+  mockPendingClaimEmail,
+  mockBuyerLookup,
 } = vi.hoisted(() => ({
   mockListLineItems: vi.fn(),
   mockPaymentIntentRetrieve: vi.fn(),
@@ -18,6 +21,9 @@ const {
   mockCreateGiftSales: vi.fn(),
   mockUpdateGiftSales: vi.fn(),
   mockCreateSubscriptionPayment: vi.fn(),
+  mockPlusSlackNotification: vi.fn(),
+  mockPendingClaimEmail: vi.fn(),
+  mockBuyerLookup: vi.fn(),
 }));
 
 vi.mock('../../src/util/stripe', async (importOriginal) => ({
@@ -41,7 +47,7 @@ vi.mock('../../src/util/airtable', async (importOriginal) => ({
 
 vi.mock('../../src/util/ses', async (importOriginal) => ({
   ...(await importOriginal() as Record<string, unknown>),
-  sendPlusGiftPendingClaimEmail: vi.fn(),
+  sendPlusGiftPendingClaimEmail: mockPendingClaimEmail,
   sendPlusGiftClaimedEmail: vi.fn(),
 }));
 
@@ -50,6 +56,17 @@ vi.mock('../../src/util/intercom', async (importOriginal) => ({
   sendIntercomEvent: vi.fn(),
   updateIntercomUserAttributes: vi.fn(),
 }));
+
+vi.mock('../../src/util/slack', async (importOriginal) => ({
+  ...(await importOriginal() as Record<string, unknown>),
+  sendPlusSubscriptionSlackNotification: mockPlusSlackNotification,
+}));
+
+vi.mock('../../src/util/api/users/getPublicInfo', async (importOriginal) => {
+  const actual = await importOriginal() as Record<string, any>;
+  mockBuyerLookup.mockImplementation(actual.getUserWithCivicLikerPropertiesByWallet);
+  return { ...actual, getUserWithCivicLikerPropertiesByWallet: mockBuyerLookup };
+});
 
 vi.mock('../../src/util/logServerEvents', () => ({ default: vi.fn() }));
 
@@ -138,6 +155,33 @@ describe('processPlusGiftStripePurchase', () => {
     await processPlusGiftStripePurchase(makeSession());
     await processPlusGiftStripePurchase(makeSession());
     expect(mockCreateGiftSales).toHaveBeenCalledTimes(1);
+    expect(mockPlusSlackNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces the purchase in Slack with the period, quantity and payment', async () => {
+    mockListLineItems.mockResolvedValue({
+      data: [{ quantity: 3, price: { id: 'price_gift_monthly' } }],
+    });
+    await processPlusGiftStripePurchase(makeSession());
+    expect(mockPlusSlackNotification).toHaveBeenCalledTimes(1);
+    expect(mockPlusSlackNotification).toHaveBeenCalledWith(expect.objectContaining({
+      subscriptionId: cartId,
+      email: 'buyer@example.com',
+      priceWithCurrency: '99.00 USD',
+      event: 'giftPurchased',
+      eventDetail: 'monthly × 3',
+      method: 'stripe',
+      stripeLink: expect.stringContaining('/payments/pi_gift'),
+    }));
+  });
+
+  it('still sends the claim email when the buyer lookup fails', async () => {
+    mockBuyerLookup.mockRejectedValueOnce(new Error('firestore down'));
+    const session = makeSession();
+    session.metadata.evmWallet = '0xbuyer';
+    await processPlusGiftStripePurchase(session);
+    expect(mockPlusSlackNotification).toHaveBeenCalledWith(expect.objectContaining({ userId: '' }));
+    expect(mockPendingClaimEmail).toHaveBeenCalledTimes(1);
   });
 
   it('still records the sale without fee detail when the Stripe lookup fails', async () => {

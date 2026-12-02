@@ -6,12 +6,14 @@ import axios from 'axios';
 import { BOOK3_HOSTNAME } from '../../src/constant';
 
 const WEBHOOK_URL = 'https://hooks.slack.test/plus';
+const BOOK_SALES_WEBHOOK_URL = 'https://hooks.slack.test/book-sales';
 
 // Only override the webhook so the notification is not skipped; the rest of
 // the real config still loads for the other modules slack.ts pulls in.
 vi.mock('../../config/config', async (importOriginal) => ({
   ...(await importOriginal() as object),
   PLUS_SUBSCRIPTION_NOTIFICATION_WEBHOOK: WEBHOOK_URL,
+  NFT_BOOK_SALES_NOTIFICATION_WEBHOOK: BOOK_SALES_WEBHOOK_URL,
 }));
 
 vi.mock('axios', () => ({
@@ -19,6 +21,7 @@ vi.mock('axios', () => ({
 }));
 
 const {
+  sendMerchSalesSlackNotification,
   sendPlusSubscriptionSlackNotification,
 } = await import('../../src/util/slack');
 
@@ -77,6 +80,7 @@ describe('sendPlusSubscriptionSlackNotification', () => {
     ['unsubscribed' as const, '❌ Unsubscribed'],
     ['unsubscribedTrial' as const, '❌ Unsubscribed (trial)'],
     ['paymentFailed' as const, '⚠️ Payment failed'],
+    ['giftPurchased' as const, '🎁 Gift purchased'],
   ])('labels a %s event as %s', async (event, label) => {
     await sendPlusSubscriptionSlackNotification({
       subscriptionId: 'sub_123',
@@ -103,6 +107,54 @@ describe('sendPlusSubscriptionSlackNotification', () => {
     ['subscriptionLink', 'customerLink'].forEach((key) => {
       expect(serialised).toHaveProperty(key);
       expect(() => new URL(serialised[key])).not.toThrow();
+    });
+  });
+
+  it('labels a guest gift purchase with its detail and links it to the payment', async () => {
+    await sendPlusSubscriptionSlackNotification({
+      subscriptionId: 'gift_cart_1',
+      email: 'buyer@example.com',
+      priceWithCurrency: '99.00 USD',
+      event: 'giftPurchased',
+      eventDetail: 'yearly × 2',
+      userId: '',
+      stripeLink: 'https://dashboard.stripe.com/test/payments/pi_1',
+    });
+    const payload = getPostedPayload();
+    expect(payload.subscriptionType).toBe('🎁 Gift purchased (yearly × 2)');
+    expect(payload.subscriptionLink).toBe('https://dashboard.stripe.com/test/payments/pi_1');
+    expect(payload.customerLink).toBe('https://dashboard.stripe.com/test/payments/pi_1');
+    expect(payload.userId).toBe('N/A');
+  });
+});
+
+describe('sendMerchSalesSlackNotification without a sales channel', () => {
+  beforeEach(() => {
+    postMock.mockClear();
+  });
+
+  it('falls back to the book sales webhook, labelled as merch', async () => {
+    await sendMerchSalesSlackNotification({
+      paymentId: 'cart_1',
+      email: null,
+      items: [{
+        classId: 'merch-a',
+        productName: 'Merch A',
+        priceName: 'List price',
+        quantity: 2,
+        unitPriceWithCurrency: '258 USD',
+      }],
+      totalWithCurrency: '526.00 USD',
+    });
+    expect(postMock).toHaveBeenCalledTimes(1);
+    const [url, payload] = postMock.mock.calls[0];
+    expect(url).toBe(BOOK_SALES_WEBHOOK_URL);
+    expect(payload).toMatchObject({
+      className: '🛍️ Merch: Merch A × 2',
+      classLink: expect.stringContaining('/store/merch-a'),
+      paymentLink: expect.stringContaining('/my-books/status/merch-a'),
+      priceWithCurrency: '526.00 USD',
+      email: 'N/A',
     });
   });
 });
