@@ -77,6 +77,7 @@ describe('sendPlusSubscriptionSlackNotification', () => {
     ['unsubscribed' as const, '❌ Unsubscribed'],
     ['unsubscribedTrial' as const, '❌ Unsubscribed (trial)'],
     ['paymentFailed' as const, '⚠️ Payment failed'],
+    ['giftPurchased' as const, '🎁 Gift purchased'],
   ])('labels a %s event as %s', async (event, label) => {
     await sendPlusSubscriptionSlackNotification({
       subscriptionId: 'sub_123',
@@ -104,5 +105,22 @@ describe('sendPlusSubscriptionSlackNotification', () => {
       expect(serialised).toHaveProperty(key);
       expect(() => new URL(serialised[key])).not.toThrow();
     });
+  });
+
+  it('labels a guest gift purchase with its detail and links it to the payment', async () => {
+    await sendPlusSubscriptionSlackNotification({
+      subscriptionId: 'gift_cart_1',
+      email: 'buyer@example.com',
+      priceWithCurrency: '99.00 USD',
+      event: 'giftPurchased',
+      eventDetail: 'yearly × 2',
+      userId: '',
+      stripeLink: 'https://dashboard.stripe.com/test/payments/pi_1',
+    });
+    const payload = getPostedPayload();
+    expect(payload.subscriptionType).toBe('🎁 Gift purchased (yearly × 2)');
+    expect(payload.subscriptionLink).toBe('https://dashboard.stripe.com/test/payments/pi_1');
+    expect(payload.customerLink).toBe('https://dashboard.stripe.com/test/payments/pi_1');
+    expect(payload.userId).toBe('N/A');
   });
 });

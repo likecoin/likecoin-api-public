@@ -49,6 +49,22 @@ import type { LikerPlusProvider } from '../types/user';
 // dashboard and search there for the transaction id shown in the message.
 const REVENUECAT_DASHBOARD_URL = 'https://app.revenuecat.com/';
 
+// Sale notifications are awaited ahead of buyer emails that webhook retries would skip,
+// so a stalled Slack request must not hold them up.
+const SLACK_WEBHOOK_TIMEOUT_MS = 5000;
+
+function getStripeDashboardURL(path: string) {
+  return `https://dashboard.stripe.com${IS_TESTNET ? '/test' : ''}${path}`;
+}
+
+// A fully discounted checkout has no payment intent, so search for the fallback ID instead.
+export function getStripePaymentDashboardURL(
+  paymentIntentId: string | null | undefined,
+  fallbackQuery: string,
+) {
+  return getStripeDashboardURL(paymentIntentId ? `/payments/${paymentIntentId}` : `/search?query=${fallbackQuery}`);
+}
+
 // Slack parses mrkdwn in message text, so `<!channel>`-style sequences in
 // AI output derived from user metadata could ping the channel or spoof a link.
 // Escaping the three reserved characters keeps the text readable but inert.
@@ -389,6 +405,7 @@ const PLUS_SUBSCRIPTION_SLACK_EVENT_LABELS = {
   unsubscribed: '❌ Unsubscribed',
   unsubscribedTrial: '❌ Unsubscribed (trial)',
   paymentFailed: '⚠️ Payment failed',
+  giftPurchased: '🎁 Gift purchased',
 } as const;
 
 export type PlusSubscriptionSlackEvent = keyof typeof PLUS_SUBSCRIPTION_SLACK_EVENT_LABELS;
@@ -406,33 +423,41 @@ export async function sendPlusSubscriptionSlackNotification({
   email,
   priceWithCurrency,
   event,
+  eventDetail,
   userId,
   stripeCustomerId,
+  stripeLink,
   method = 'stripe',
 } : {
   subscriptionId: string;
   email: string;
   priceWithCurrency: string;
   event: PlusSubscriptionSlackEvent;
+  // The Workflow template has no other free-text field, so extra detail rides on the event label.
+  eventDetail?: string;
   userId: string;
   stripeCustomerId?: string;
+  // Replaces the subscription page for a Stripe event without one, e.g. a gift purchase
+  stripeLink?: string;
   method?: LikerPlusProvider;
 }) {
   if (!PLUS_SUBSCRIPTION_NOTIFICATION_WEBHOOK) return;
   try {
-    const subscriptionType = PLUS_SUBSCRIPTION_SLACK_EVENT_LABELS[event];
+    const eventLabel = PLUS_SUBSCRIPTION_SLACK_EVENT_LABELS[event];
+    const subscriptionType = eventDetail ? `${eventLabel} (${eventDetail})` : eventLabel;
     const customerId = stripeCustomerId || 'N/A';
-    const stripeEndpoint = `https://dashboard.stripe.com${IS_TESTNET ? '/test' : ''}`;
     // The Slack message renders these as link buttons, which reject an empty URL,
     // so every branch must resolve to a real page.
     const profileLink = `https://${BOOK3_HOSTNAME}/store/@${userId}`;
-    const customerLink = stripeCustomerId ? `${stripeEndpoint}/customers/${stripeCustomerId}` : profileLink;
     let subscriptionLink = profileLink;
     if (method === 'stripe') {
-      subscriptionLink = `${stripeEndpoint}/subscriptions/${subscriptionId}`;
+      subscriptionLink = stripeLink || getStripeDashboardURL(`/subscriptions/${subscriptionId}`);
     } else if (method === 'revenuecat') {
       subscriptionLink = REVENUECAT_DASHBOARD_URL;
     }
+    // A guest gift buyer has neither a Stripe customer nor a profile page
+    let customerLink = userId ? profileLink : subscriptionLink;
+    if (stripeCustomerId) customerLink = getStripeDashboardURL(`/customers/${stripeCustomerId}`);
 
     let methodDisplayName = method as string;
     if (method === 'stripe') {
@@ -449,15 +474,16 @@ export async function sendPlusSubscriptionSlackNotification({
       subscriptionId,
       subscriptionLink,
       email,
-      userId,
+      userId: userId || 'N/A',
       customerId,
       customerLink,
       priceWithCurrency,
       method: methodDisplayName,
-    });
+    }, { timeout: SLACK_WEBHOOK_TIMEOUT_MS });
   } catch (err) {
+    // Log the message only: an Axios error carries the webhook URL and buyer details in its config.
     // eslint-disable-next-line no-console
-    console.error(err);
+    console.error(`Plus Slack notification failed: ${(err as Error).message}`);
   }
 }
 
