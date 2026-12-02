@@ -165,7 +165,7 @@ router.post(
       }
 
       const stripe = getStripeClient();
-      const { email, user: likerId } = likerUserInfo || {};
+      const { email, user: likerId, displayName } = likerUserInfo || {};
       if (!stripeConnectAccountId) {
         const account = await stripe.accounts.create({
           type: 'express',
@@ -176,7 +176,7 @@ router.post(
           },
           business_profile: {
             ...(likerId && {
-              name: `@${likerId}`,
+              name: displayName?.trim() || `@${likerId}`,
               url: `https://${BOOK3_HOSTNAME}/store/@${likerId}`,
             }),
           },
