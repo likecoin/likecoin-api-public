@@ -106,6 +106,7 @@ import {
   filterNFTBookPricesInfo,
   isBookInLibrary,
   isBookVisibleToReaders,
+  isBookWithheldFromReaders,
   sendValidatedJSON,
 } from '../../../util/ValidationHelper';
 import type { NFTBookListingInfo, NFTBookPrice } from '../../../types/book';
@@ -546,10 +547,9 @@ router.get(['/:classId', '/class/:classId'], jwtOptionalAuth('read:nftbook'), va
     const {
       ownerWallet,
       moderatorWallets = [],
-      isPendingReview,
     } = bookInfo;
     const isAuthorized = checkIsAuthorized({ ownerWallet, moderatorWallets }, req);
-    if (!isAuthorized && isPendingReview) {
+    if (!isAuthorized && isBookWithheldFromReaders(bookInfo)) {
       res.status(404).send(BOOK_PENDING_REVIEW_ERROR);
       return;
     }
@@ -569,10 +569,9 @@ router.get(['/:classId/price/:priceIndex', '/class/:classId/price/:priceIndex'],
       prices = [],
       ownerWallet,
       moderatorWallets = [],
-      isPendingReview,
     } = bookInfo;
     const isAuthorized = checkIsAuthorized({ ownerWallet, moderatorWallets }, req);
-    if (!isAuthorized && isPendingReview) {
+    if (!isAuthorized && isBookWithheldFromReaders(bookInfo)) {
       res.status(404).send(BOOK_PENDING_REVIEW_ERROR);
       return;
     }

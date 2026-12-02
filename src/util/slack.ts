@@ -314,7 +314,7 @@ export async function sendNFTBookApprovalUpdateSlackNotification({
         actionText = '🙈 Approved but hidden';
         break;
       case 'reject':
-        actionText = '❌ Rejected/Hidden';
+        actionText = '❌ Rejected (404 to public)';
         break;
       case 'geoblock':
         actionText = `🌍 Territory restricted (${(restrictedTerritories || []).join(', ')})`;

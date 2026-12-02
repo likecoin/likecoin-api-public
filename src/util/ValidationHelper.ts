@@ -2,6 +2,7 @@ import bech32 from 'bech32';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
+  BOOK_REJECTED_STATUS,
   MIN_USER_ID_LENGTH,
   MAX_USER_ID_LENGTH,
 } from '../constant';
@@ -579,16 +580,26 @@ export function isBookInLibrary(book: {
   return !!book.isPlusReadingEnabled && !isBookWithdrawnFromReaders(book);
 }
 
+// Answered as 404 to everyone but the owner and moderators.
+// Reads the stored status, so books rejected before this rule need no backfill.
+export function isBookWithheldFromReaders(book: {
+  isPendingReview?: boolean;
+  approvalStatus?: string;
+}) {
+  return !!book.isPendingReview || book.approvalStatus === BOOK_REJECTED_STATUS;
+}
+
 // What the listing endpoints hide from a reader. The class endpoint applies none
 // of it — a purchase link or QR code to a hidden edition has to keep working,
 // though `filterNFTBookListingInfo` still masks its library and preview flags.
 export function isBookVisibleToReaders(book: {
   isHidden?: boolean;
   isPendingReview?: boolean;
+  approvalStatus?: string;
   prices?: { isUnlisted?: boolean }[];
 }, { shouldIncludeUnlisted = false } = {}) {
   return !book.isHidden
-    && !book.isPendingReview
+    && !isBookWithheldFromReaders(book)
     && (shouldIncludeUnlisted || !isBookUnlisted(book.prices));
 }
 

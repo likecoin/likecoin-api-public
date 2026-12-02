@@ -80,7 +80,9 @@ export const SUPPORTED_AVATAR_TYPE = new Set([
   'bmp',
 ]);
 
-// 404 body distinguishing an unapproved listing from one that was never listed.
+export const BOOK_REJECTED_STATUS = 'rejected';
+
+// 404 body distinguishing a withheld listing (pending review or rejected) from one never listed.
 // Compared across services, so it must not drift.
 export const BOOK_PENDING_REVIEW_ERROR = 'BOOK_PENDING_REVIEW';
 
