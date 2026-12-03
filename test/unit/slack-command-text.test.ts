@@ -11,6 +11,17 @@ describe('normalizeSlackCommandText', () => {
     ['a code block', '```affiliate set alice karen```', 'affiliate set alice karen'],
     ['a labelled mailto link', 'affiliate set <mailto:alice@example.com|alice@example.com> karen', 'affiliate set alice@example.com karen'],
     ['a bare mailto link', 'affiliate set <mailto:alice@example.com> karen', 'affiliate set alice@example.com karen'],
+    ['an uppercase angle-bracketed mailto link', 'get <MAILTO:alice@example.com>', 'get alice@example.com'],
+    ['an uppercase labelled mailto link', 'get <MAILTO:alice@example.com|alice@example.com>', 'get alice@example.com'],
+    ['a bare mailto prefix', 'get mailto:alice@example.com', 'get alice@example.com'],
+    ['a leading bare mailto prefix', 'mailto:alice@example.com', 'alice@example.com'],
+    ['an uppercase bare mailto prefix', 'get MAILTO:alice@example.com', 'get alice@example.com'],
+    ['a mixed-case bare mailto prefix', 'get MailTo:alice@example.com', 'get alice@example.com'],
+    ['a backtick-wrapped bare mailto prefix', 'get `mailto:alice@example.com`', 'get alice@example.com'],
+    ['nested bare and angle-bracketed mailto prefixes', 'get mailto:<mailto:alice@example.com|alice@example.com>', 'get alice@example.com'],
+    ['repeated mailto prefixes inside angle brackets', 'get <mailto:mailto:alice@example.com|alice@example.com>', 'get alice@example.com'],
+    ['repeated bare mailto prefixes', 'get mailto:MAILTO:alice@example.com', 'get alice@example.com'],
+    ['multiple bare mailto tokens', 'affiliate set mailto:alice@example.com mailto:bob@example.com', 'affiliate set alice@example.com bob@example.com'],
     ['a labelled URL', 'find <https://3ook.com/store|3ook.com>', 'find https://3ook.com/store'],
     ['a bare URL', 'find <https://3ook.com>', 'find https://3ook.com'],
     ['code wrapping a link', '`affiliate set <mailto:a@b.co|a@b.co> karen`', 'affiliate set a@b.co karen'],
@@ -23,6 +34,9 @@ describe('normalizeSlackCommandText', () => {
     ['channel mentions', 'get <#C123|general>'],
     ['special mentions', 'get <!here>'],
     ['wallets', 'affiliate set 0x1234567890abcdef1234567890abcdef12345678 karen'],
+    ['URLs containing mailto query params', 'find https://3ook.com/store?ref=mailto:alice@example.com'],
+    ['non-email mailto tokens', 'get mailto:notanemail'],
+    ['mailto before a mention', 'get mailto:<@U123|alice>'],
   ])('leaves %s untouched', (_label, input) => {
     expect(normalizeSlackCommandText(input)).toBe(input);
   });
