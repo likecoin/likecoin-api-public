@@ -98,15 +98,13 @@ export interface SlackCommandContext {
 
 export type SlackCommandFn = (ctx: SlackCommandContext) => void | Promise<unknown>;
 
-// Text pasted from a Slack message keeps its formatting:
-// backticks from inline code or code blocks,
-// and `<mailto:a@b.co|…>` or `<https://…|label>` wrappers when links are escaped.
-// Unwrap to the raw address or URL so params match as typed;
-// user and channel mentions (`<@U…>`, `<#C…>`) are left alone.
+// Unwrap Slack formatting (backticks, `<url|label>`, `<mailto:...>`) and bare `mailto:` prefixes
+// so pasted addresses and URLs match as typed; leave mentions (`<@U…>`, `<#C…>`, `<!…>`) untouched.
 export function normalizeSlackCommandText(text: string): string {
   return text
-    .replace(/<(?:mailto:)?([^<>|@#!][^<>|]*)(?:\|[^<>]*)?>/g, '$1')
-    .replace(/`/g, '');
+    .replace(/<([^<>|@#!][^<>|]*)(?:\|[^<>]*)?>/g, '$1')
+    .replace(/`/g, '')
+    .replace(/(^|\s)(?:mailto:)+([^\s@<>]+@[^\s@<>]+)(?=\s|$)/gi, '$1$2');
 }
 
 // Slack sends the slash command as typed, e.g. `/user_test` from the testnet app,
@@ -128,8 +126,16 @@ export const slackCommandHandler = (
       command, params, req, res,
     });
   } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error(err);
+    if (err instanceof ValidationError) {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({
+        message: err.message,
+        path: req.path,
+      }));
+    } else {
+      // eslint-disable-next-line no-console
+      console.error(err);
+    }
     res.json({
       response_type: 'ephemeral',
       attachments: [getSlackAttachmentFromError((err as any).message || err)],
