@@ -126,8 +126,16 @@ export const slackCommandHandler = (
       command, params, req, res,
     });
   } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error(err);
+    if (err instanceof ValidationError) {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({
+        message: err.message,
+        path: req.path,
+      }));
+    } else {
+      // eslint-disable-next-line no-console
+      console.error(err);
+    }
     res.json({
       response_type: 'ephemeral',
       attachments: [getSlackAttachmentFromError((err as any).message || err)],
