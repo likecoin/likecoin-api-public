@@ -1,8 +1,9 @@
 import {
-  describe, expect, it, vi,
+  afterEach, describe, expect, it, vi,
 } from 'vitest';
 
 import { normalizeSlackCommandText, slackCommandHandler } from '../../src/middleware/slack';
+import { ValidationError } from '../../src/util/ValidationError';
 
 describe('normalizeSlackCommandText', () => {
   it.each([
@@ -43,6 +44,10 @@ describe('normalizeSlackCommandText', () => {
 });
 
 describe('slackCommandHandler', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   async function runWithBody(body: Record<string, unknown>) {
     const calls: Array<{ command: string; params: string[]; slashCommand: string }> = [];
     const record = (command: string) => async (
@@ -89,5 +94,52 @@ describe('slackCommandHandler', () => {
   it('names the typed slash command in the invalid command message', async () => {
     const { json } = await runWithBody({ command: '/plus_test', text: 'foo' });
     expect(json.mock.calls[0][0].attachments[0].text).toContain('Use /plus_test help');
+  });
+
+  async function runFailingCommand(err: unknown) {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const handler = slackCommandHandler('/user', {
+      get: async () => {
+        throw err;
+      },
+    });
+    const json = vi.fn();
+    await handler(
+      { path: '/user', body: { command: '/user', text: 'get alice@example.com' } } as any,
+      { json } as any,
+    );
+    return { consoleErrorSpy, json };
+  }
+
+  it('logs ValidationError as structured JSON without stack trace and still replies ephemerally', async () => {
+    const { consoleErrorSpy, json } = await runFailingCommand(
+      new ValidationError('User not found: alice@example.com'),
+    );
+
+    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(JSON.stringify({
+      message: 'User not found: alice@example.com',
+      path: '/user',
+    }));
+    expect(json).toHaveBeenCalledWith({
+      response_type: 'ephemeral',
+      attachments: [expect.objectContaining({
+        text: 'User not found: alice@example.com',
+      })],
+    });
+  });
+
+  it('logs non-ValidationError with full Error object and replies ephemerally', async () => {
+    const unexpectedError = new Error('Firestore unavailable');
+    const { consoleErrorSpy, json } = await runFailingCommand(unexpectedError);
+
+    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(unexpectedError);
+    expect(json).toHaveBeenCalledWith({
+      response_type: 'ephemeral',
+      attachments: [expect.objectContaining({
+        text: 'Firestore unavailable',
+      })],
+    });
   });
 });
