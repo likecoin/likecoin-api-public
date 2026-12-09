@@ -11,6 +11,7 @@ import {
   PLUS_MONTHLY_PRICE,
   PLUS_PAID_TRIAL_PERIOD_DAYS_THRESHOLD,
   PLUS_PAID_TRIAL_PRICE,
+  PLUS_FREE_TRIAL_UNTIL,
   PLUS_YEARLY_PRICE,
   PUBSUB_TOPIC_MISC,
   STRIPE_PAYMENT_INTENT_EXPAND_OBJECTS,
@@ -1289,7 +1290,10 @@ function buildPlusCheckoutSessionPayload({
     metadata: subscriptionMetadata,
   };
   const hasFreeTrial = trialPeriodDays > 0;
-  const isPaidTrial = trialPeriodDays >= PLUS_PAID_TRIAL_PERIOD_DAYS_THRESHOLD;
+  const isPaidTrial = (
+    trialPeriodDays >= PLUS_PAID_TRIAL_PERIOD_DAYS_THRESHOLD
+    && Date.now() >= Date.parse(PLUS_FREE_TRIAL_UNTIL)
+  );
   if (hasFreeTrial) {
     subscriptionData.trial_period_days = trialPeriodDays;
     if (!mustCollectPaymentMethod) {
