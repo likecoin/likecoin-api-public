@@ -18,6 +18,8 @@ vi.mock('../../src/util/stripe', async (importOriginal) => {
 import config from '../../config/config';
 // eslint-disable-next-line import/first
 import { PlusNewBodySchema } from '../../src/util/api/plus/schemas';
+// eslint-disable-next-line import/first
+import { userCollection } from '../../src/util/firebase';
 
 const cfg = config as Record<string, unknown>;
 cfg.LIKER_PLUS_MONTHLY_PRICE_ID = 'price_plus_monthly';
@@ -59,5 +61,28 @@ describe('Plus checkout payment method collection', () => {
   it('still lets the client skip collection without a trial', async () => {
     const payload = await createSession({ mustCollectPaymentMethod: false });
     expect(payload.payment_method_collection).toBe('if_required');
+  });
+});
+
+describe('Plus checkout trial eligibility', () => {
+  it('grants the trial to an account that never had Plus', async () => {
+    const payload = await createSession({ trialPeriodDays: 7 });
+    expect(payload.subscription_data.trial_period_days).toBe(7);
+  });
+
+  it('drops the trial for an account whose trial or subscription has ended', async () => {
+    await userCollection.doc('testing').update({
+      likerPlus: {
+        currentType: 'trial',
+        since: 1700000000000,
+        currentPeriodStart: 1700000000000,
+        currentPeriodEnd: 1700400000000,
+        subscriptionStatus: 'canceled',
+        provider: 'stripe',
+      },
+    });
+    const payload = await createSession({ trialPeriodDays: 7 });
+    expect(payload.subscription_data).not.toHaveProperty('trial_period_days');
+    expect(payload.line_items).toHaveLength(1);
   });
 });

@@ -1107,15 +1107,19 @@ export async function processStripeSubscriptionInvoice(
 async function resolvePlusCheckoutCustomer(wallet?: string): Promise<{
   userEmail?: string;
   customerId?: string;
+  hasHadPlus: boolean;
 }> {
   let userEmail;
   let customerId;
+  let hasHadPlus = false;
   if (wallet) {
     const userInfo = await getBookUserInfoFromWallet(wallet);
     if (userInfo) {
       const { bookUserInfo, likerUserInfo } = userInfo;
       if (likerUserInfo) {
         userEmail = likerUserInfo.email;
+        // The record outlives cancellation, so any record means a past trial or subscription.
+        hasHadPlus = !!likerUserInfo.likerPlus;
         // A shared-granted member may buy their own subscription: the paid sub
         // supersedes the shared grant (renewals then skip them — the shared-member
         // extend/revoke helpers only touch records with currentType 'shared').
@@ -1129,7 +1133,7 @@ async function resolvePlusCheckoutCustomer(wallet?: string): Promise<{
       }
     }
   }
-  return { userEmail, customerId };
+  return { userEmail, customerId, hasHadPlus };
 }
 
 type PlusCheckoutUTMInfo = {
@@ -1412,7 +1416,7 @@ export async function createNewPlusCheckoutSession(
     user: appUserId,
   } = req.user;
   const { from } = tracking;
-  const { userEmail, customerId } = await resolvePlusCheckoutCustomer(wallet);
+  const { userEmail, customerId, hasHadPlus } = await resolvePlusCheckoutCustomer(wallet);
 
   const {
     giftClassId: resolvedGiftClassId,
@@ -1439,7 +1443,8 @@ export async function createNewPlusCheckoutSession(
   const payload = buildPlusCheckoutSessionPayload({
     period,
     tier,
-    trialPeriodDays,
+    // Checkout shows the real charge, so a returning member is billed rather than refused.
+    trialPeriodDays: hasHadPlus ? 0 : trialPeriodDays,
     mustCollectPaymentMethod,
     currency,
     isApp,
