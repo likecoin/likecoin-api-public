@@ -39,8 +39,8 @@ beforeEach(async () => {
   mockSessionCreate.mockResolvedValue({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
 });
 
-async function createSession(options: Record<string, unknown>) {
-  await createNewPlusCheckoutSession({ period: 'monthly', ...options }, {}, req);
+async function createSession(options: Record<string, unknown>, request: object = req) {
+  await createNewPlusCheckoutSession({ period: 'monthly', ...options }, {}, request);
   return mockSessionCreate.mock.calls[0][0];
 }
 
@@ -68,12 +68,7 @@ describe('Plus checkout payment method collection', () => {
 });
 
 describe('Plus checkout trial eligibility', () => {
-  it('grants the trial to an account that never had Plus', async () => {
-    const payload = await createSession({ trialPeriodDays: 7 });
-    expect(payload.subscription_data.trial_period_days).toBe(7);
-  });
-
-  it('drops the trial for an account whose trial or subscription has ended', async () => {
+  async function seedEndedTrial() {
     await userCollection.doc(LIKER_ID).update({
       likerPlus: {
         currentType: 'trial',
@@ -84,8 +79,26 @@ describe('Plus checkout trial eligibility', () => {
         provider: 'stripe',
       },
     });
+  }
+
+  it('grants the trial to an account that never had Plus', async () => {
+    const payload = await createSession({ trialPeriodDays: 7 });
+    expect(payload.subscription_data.trial_period_days).toBe(7);
+  });
+
+  it('drops the trial for an account whose trial or subscription has ended', async () => {
+    await seedEndedTrial();
     const payload = await createSession({ trialPeriodDays: 7 });
     expect(payload.subscription_data).not.toHaveProperty('trial_period_days');
     expect(payload.line_items).toHaveLength(1);
+  });
+
+  it('drops the trial for a returning account on a login token without a wallet', async () => {
+    await seedEndedTrial();
+    const payload = await createSession(
+      { trialPeriodDays: 7 },
+      { headers: {}, user: { user: LIKER_ID } },
+    );
+    expect(payload.subscription_data).not.toHaveProperty('trial_period_days');
   });
 });
