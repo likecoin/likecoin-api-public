@@ -14,14 +14,11 @@ import {
   PLUS_SETTLE_PAYOUT_OUTCOMES,
 } from './settle';
 
+// Only the trial lengths the site offers: a short free trial is an abuse vector.
 const TrialPeriodDaysSchema = z.union([
   z.literal(0),
-  z.literal(1),
-  z.literal(3),
-  z.literal(5),
   z.literal(7),
   z.literal(14),
-  z.literal(30),
 ]);
 
 const GiftPriceIndexSchema = z.string();
