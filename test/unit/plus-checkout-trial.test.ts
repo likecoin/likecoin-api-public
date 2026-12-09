@@ -28,10 +28,13 @@ cfg.LIKER_PLUS_YEARLY_PRICE_ID = 'price_plus_yearly';
 // eslint-disable-next-line import/first
 const { createNewPlusCheckoutSession } = await import('../../src/util/api/plus');
 
-const WALLET = '0x4b25758E41f9240C8EB8831cEc7F1a02686387fa'; // user `testing` in test/data/user.json
-const req = { headers: {}, user: { user: 'testing', wallet: WALLET, evmWallet: WALLET } };
+// A dedicated user, so late writes from other suites to the shared fixtures can't leak in.
+const LIKER_ID = 'plus-trial-tester';
+const WALLET = '0x0000000000000000000000000000000000007315';
+const req = { headers: {}, user: { user: LIKER_ID, wallet: WALLET, evmWallet: WALLET } };
 
-beforeEach(() => {
+beforeEach(async () => {
+  await userCollection.doc(LIKER_ID).set({ evmWallet: WALLET, email: `${LIKER_ID}@example.com` });
   mockSessionCreate.mockReset();
   mockSessionCreate.mockResolvedValue({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
 });
@@ -71,7 +74,7 @@ describe('Plus checkout trial eligibility', () => {
   });
 
   it('drops the trial for an account whose trial or subscription has ended', async () => {
-    await userCollection.doc('testing').update({
+    await userCollection.doc(LIKER_ID).update({
       likerPlus: {
         currentType: 'trial',
         since: 1700000000000,
