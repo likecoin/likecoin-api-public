@@ -9,6 +9,7 @@ import jsonStringify from 'fast-json-stable-stringify';
 import path from 'path';
 import { personalSign } from '@metamask/eth-sig-util';
 import { stringToHex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
   testingCosmosWallet0,
   testingLikeWallet0,
@@ -589,6 +590,57 @@ describe('USER tests', () => {
 
     expect(res.status).toBe(400);
     expect(res.data).toBe('INVALID_PLATFORM');
+  });
+
+  function signEVMRegister(email: string) {
+    const privateKey = generatePrivateKey();
+    const { address: from } = privateKeyToAccount(privateKey);
+    const payload = JSON.stringify({
+      action: 'register', evmWallet: from, email, ts: Date.now(),
+    });
+    return { from, payload, sign: signERCProfile(payload, privateKey) };
+  }
+
+  it('USER: Register EVM wallet user. Case: wallet without Magic token rejected', async () => {
+    const user = 'wallet-only-register';
+    const email = 'wallet-only-register@example.com';
+    mockGetMagicMetadata.mockClear();
+    const res = await axiosist.post('/api/users/new', {
+      ...signEVMRegister(email),
+      platform: 'evmWallet',
+      user,
+      email,
+    }).catch((err) => (err as any).response);
+
+    expect(res.status).toBe(403);
+    expect(res.data).toBe('WALLET_REGISTER_NOT_ALLOWED');
+    expect(mockGetMagicMetadata).not.toHaveBeenCalled();
+    expect((await userCollection.doc(user).get()).exists).toBe(false);
+  });
+
+  it('USER: Register EVM wallet user. Case: Magic token registers verified email', async () => {
+    const user = 'magic-register';
+    const email = 'magic-register@example.com';
+    const issuer = 'did:ethr:0xMagicRegister';
+    const signed = signEVMRegister(email);
+    mockGetMagicMetadata.mockResolvedValue({ issuer, email, publicAddress: signed.from } as any);
+    try {
+      const res = await axiosist.post('/api/users/new', {
+        ...signed,
+        platform: 'evmWallet',
+        user,
+        email,
+        magicDIDToken: 'valid-token',
+      });
+
+      expect(res.status).toBe(200);
+      const data = (await userCollection.doc(user).get()).data() as any;
+      expect(data.evmWallet).toBe(signed.from);
+      expect(data.magicUserId).toBe(issuer);
+      expect(data.isEmailVerified).toBe(true);
+    } finally {
+      await userCollection.doc(user).delete();
+    }
   });
 
   //

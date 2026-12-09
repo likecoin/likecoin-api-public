@@ -105,6 +105,11 @@ router.post(
             sign,
             magicDIDToken,
           } = req.body;
+          // A bare wallet signature costs nothing to mint and carries an unverified email,
+          // so new accounts must come through Magic's OTP; existing wallets still log in.
+          if (!magicDIDToken) {
+            throw new ValidationError('WALLET_REGISTER_NOT_ALLOWED', 403);
+          }
           checkEVMSignPayload({
             signature: sign,
             message: stringPayload,
@@ -114,16 +119,12 @@ router.post(
           payload = req.body;
           payload.evmWallet = checksumAddress(inputWallet);
           ({ email } = req.body);
-          payload.isEmailVerified = false;
-          if (magicDIDToken) {
-            const magicUserMetadata = await getMagicUserMetadataByDIDToken(magicDIDToken);
-            payload.magicUserId = magicUserMetadata.issuer;
-            if (!verifyEmailByMagicUserMetadata(email, magicUserMetadata)) {
-              throw new ValidationError('MAGIC_EMAIL_MISMATCH');
-            }
-            payload.isEmailVerified = true;
+          const magicUserMetadata = await getMagicUserMetadataByDIDToken(magicDIDToken);
+          payload.magicUserId = magicUserMetadata.issuer;
+          if (!verifyEmailByMagicUserMetadata(email, magicUserMetadata)) {
+            throw new ValidationError('MAGIC_EMAIL_MISMATCH');
           }
-          payload.email = email;
+          payload.isEmailVerified = true;
           break;
         }
         default:
