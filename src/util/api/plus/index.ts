@@ -1292,13 +1292,6 @@ function buildPlusCheckoutSessionPayload({
   const isPaidTrial = trialPeriodDays >= PLUS_PAID_TRIAL_PERIOD_DAYS_THRESHOLD;
   if (hasFreeTrial) {
     subscriptionData.trial_period_days = trialPeriodDays;
-    if (!mustCollectPaymentMethod) {
-      subscriptionData.trial_settings = {
-        end_behavior: {
-          missing_payment_method: 'cancel',
-        },
-      };
-    }
   }
 
   const priceId = getPlusPriceId(tier, period);
@@ -1349,7 +1342,8 @@ function buildPlusCheckoutSessionPayload({
     mode: 'subscription',
     subscription_data: subscriptionData,
     currency: checkoutCurrency,
-    payment_method_collection: mustCollectPaymentMethod ? 'always' : 'if_required',
+    // A trial without a card on file can be farmed with throwaway accounts.
+    payment_method_collection: (hasFreeTrial || mustCollectPaymentMethod) ? 'always' : 'if_required',
   };
   if (uiMode === 'embedded') {
     payload.ui_mode = 'embedded_page';
