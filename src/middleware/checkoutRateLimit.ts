@@ -16,9 +16,12 @@ const createCheckoutLimiter = (
   ...options,
 });
 
+// A wallet token issued before registration has no user claim, so fall back to the wallet.
+const getAccountKey = (req): string | undefined => req.user?.user || req.user?.wallet;
+
 const accountLimiter = createCheckoutLimiter(ACCOUNT_LIMIT, {
-  skip: (req) => !req.user?.user,
-  keyGenerator: (req) => req.user.user,
+  skip: (req) => !getAccountKey(req),
+  keyGenerator: (req) => getAccountKey(req) as string,
 });
 
 const ipLimiter = createCheckoutLimiter(IP_LIMIT, {

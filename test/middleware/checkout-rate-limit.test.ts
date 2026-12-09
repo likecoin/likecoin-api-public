@@ -19,13 +19,18 @@ async function createClient() {
   const app = express();
   app.use((req, _res, next) => {
     const user = req.get('x-test-user');
-    if (user) req.user = { user };
+    const wallet = req.get('x-test-wallet');
+    if (user || wallet) req.user = { user, wallet };
     next();
   });
   app.post('/checkout', checkoutRateLimit, (_req, res) => { res.sendStatus(200); });
   const client = axiosist(app);
-  return (user: string | null, ip: string) => client.post('/checkout', {}, {
-    headers: { 'x-real-ip': ip, ...(user && { 'x-test-user': user }) },
+  return (user: string | null, ip: string, wallet?: string) => client.post('/checkout', {}, {
+    headers: {
+      'x-real-ip': ip,
+      ...(user && { 'x-test-user': user }),
+      ...(wallet && { 'x-test-wallet': wallet }),
+    },
     validateStatus: () => true,
   });
 }
@@ -54,6 +59,13 @@ describe('checkoutRateLimit', () => {
     expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
     expect(statuses[20]).toBe(429);
     expect((await post('bob', '10.0.1.1')).status).toBe(200);
+  });
+
+  it('limits a wallet token without a user claim by its wallet', async () => {
+    const post = await createClient();
+    const statuses = await sendMany(21, (i) => post(null, `10.0.0.${i}`, '0xabc'));
+    expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
+    expect(statuses[20]).toBe(429);
   });
 
   it('rejects the 61st checkout from one IP across accounts', async () => {
