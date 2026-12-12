@@ -36,7 +36,11 @@ import {
   LIKER_PLUS_TRIAL_CONVERSION_RATE,
   LIKER_PLUS_LTV,
 } from '../../../../config/config';
-import { getUserWithCivicLikerPropertiesByWallet, hasLivePlusAccess } from '../users/getPublicInfo';
+import {
+  getUserWithCivicLikerProperties,
+  getUserWithCivicLikerPropertiesByWallet,
+  hasLivePlusAccess,
+} from '../users/getPublicInfo';
 import { resolveAttributionUserId } from '../users/handle';
 import {
   extendSharedMemberAccess,
@@ -1102,34 +1106,33 @@ export async function processStripeSubscriptionInvoice(
   }
 }
 
-// Look up the checkout user's email and Stripe customer id from their wallet.
+// Look up the checkout user's email and Stripe customer id from their wallet,
+// falling back to the user id for login tokens that carry no wallet claim.
 // Throws 429 when the user already has an active Plus subscription.
-async function resolvePlusCheckoutCustomer(wallet?: string): Promise<{
+async function resolvePlusCheckoutCustomer(wallet?: string, appUserId?: string): Promise<{
   userEmail?: string;
   customerId?: string;
+  hasHadPlus: boolean;
 }> {
-  let userEmail;
-  let customerId;
-  if (wallet) {
-    const userInfo = await getBookUserInfoFromWallet(wallet);
-    if (userInfo) {
-      const { bookUserInfo, likerUserInfo } = userInfo;
-      if (likerUserInfo) {
-        userEmail = likerUserInfo.email;
-        // A shared-granted member may buy their own subscription: the paid sub
-        // supersedes the shared grant (renewals then skip them — the shared-member
-        // extend/revoke helpers only touch records with currentType 'shared').
-        const isSharedGranted = likerUserInfo.likerPlus?.currentType === 'shared';
-        if (likerUserInfo.isLikerPlus && !isSharedGranted) {
-          throw new ValidationError('User already has a Liker Plus subscription.', 429);
-        }
-      }
-      if (bookUserInfo) {
-        customerId = bookUserInfo.stripeCustomerId;
-      }
+  const userInfo = wallet ? await getBookUserInfoFromWallet(wallet) : null;
+  const likerUserInfo = userInfo?.likerUserInfo
+    || (appUserId ? await getUserWithCivicLikerProperties(appUserId) : null);
+  // The record outlives cancellation, so any record means a past trial or subscription.
+  const hasHadPlus = !!likerUserInfo?.likerPlus;
+  if (likerUserInfo) {
+    // A shared-granted member may buy their own subscription: the paid sub
+    // supersedes the shared grant (renewals then skip them — the shared-member
+    // extend/revoke helpers only touch records with currentType 'shared').
+    const isSharedGranted = likerUserInfo.likerPlus?.currentType === 'shared';
+    if (likerUserInfo.isLikerPlus && !isSharedGranted) {
+      throw new ValidationError('User already has a Liker Plus subscription.', 429);
     }
   }
-  return { userEmail, customerId };
+  return {
+    userEmail: likerUserInfo?.email,
+    customerId: userInfo?.bookUserInfo?.stripeCustomerId,
+    hasHadPlus,
+  };
 }
 
 type PlusCheckoutUTMInfo = {
@@ -1292,13 +1295,6 @@ function buildPlusCheckoutSessionPayload({
   const isPaidTrial = trialPeriodDays >= PLUS_PAID_TRIAL_PERIOD_DAYS_THRESHOLD;
   if (hasFreeTrial) {
     subscriptionData.trial_period_days = trialPeriodDays;
-    if (!mustCollectPaymentMethod) {
-      subscriptionData.trial_settings = {
-        end_behavior: {
-          missing_payment_method: 'cancel',
-        },
-      };
-    }
   }
 
   const priceId = getPlusPriceId(tier, period);
@@ -1349,7 +1345,8 @@ function buildPlusCheckoutSessionPayload({
     mode: 'subscription',
     subscription_data: subscriptionData,
     currency: checkoutCurrency,
-    payment_method_collection: mustCollectPaymentMethod ? 'always' : 'if_required',
+    // A trial without a card on file can be farmed with throwaway accounts.
+    payment_method_collection: (hasFreeTrial || mustCollectPaymentMethod) ? 'always' : 'if_required',
   };
   if (uiMode === 'embedded') {
     payload.ui_mode = 'embedded_page';
@@ -1418,7 +1415,11 @@ export async function createNewPlusCheckoutSession(
     user: appUserId,
   } = req.user;
   const { from } = tracking;
-  const { userEmail, customerId } = await resolvePlusCheckoutCustomer(wallet);
+  const {
+    userEmail,
+    customerId,
+    hasHadPlus,
+  } = await resolvePlusCheckoutCustomer(wallet, appUserId);
 
   const {
     giftClassId: resolvedGiftClassId,
@@ -1445,7 +1446,8 @@ export async function createNewPlusCheckoutSession(
   const payload = buildPlusCheckoutSessionPayload({
     period,
     tier,
-    trialPeriodDays,
+    // Checkout shows the real charge, so a returning member is billed rather than refused.
+    trialPeriodDays: hasHadPlus ? 0 : trialPeriodDays,
     mustCollectPaymentMethod,
     currency,
     isApp,

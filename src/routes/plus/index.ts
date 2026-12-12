@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { checksumAddress, isAddress } from 'viem';
 import type { z } from 'zod';
+import checkoutRateLimit from '../../middleware/checkoutRateLimit';
 import { jwtAuth, jwtOptionalAuth } from '../../middleware/jwt';
 import { validateBody, validateParams, validateQuery } from '../../middleware/validate';
 import { ValidationError } from '../../util/ValidationError';
@@ -183,7 +184,7 @@ router.post('/admin/reading/sweep', plusSettleAdminAuth, validateBody(PlusSweepB
   }
 });
 
-router.post('/new', jwtAuth('write:plus'), validateQuery(PlusNewQuerySchema), validateBody(PlusNewBodySchema), async (req, res, next) => {
+router.post('/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery(PlusNewQuerySchema), validateBody(PlusNewBodySchema), async (req, res, next) => {
   const { period = 'monthly', tier = 'plus' } = req.query as Record<string, string>;
   const { from, currency } = req.query as Record<string, string>;
   const {
@@ -346,7 +347,7 @@ router.post('/new', jwtAuth('write:plus'), validateQuery(PlusNewQuerySchema), va
   }
 });
 
-router.post('/gift/new', jwtAuth('write:plus'), validateQuery(PlusGiftNewQuerySchema), validateBody(PlusGiftNewBodySchema), async (req, res, next) => {
+router.post('/gift/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery(PlusGiftNewQuerySchema), validateBody(PlusGiftNewBodySchema), async (req, res, next) => {
   const { period = 'yearly' } = req.query as Record<string, string>;
   const { from, currency } = req.query as Record<string, string>;
   const { quantity } = req.query as unknown as { quantity: number };

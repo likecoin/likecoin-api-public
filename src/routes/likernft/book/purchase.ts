@@ -18,6 +18,7 @@ import {
 import type { SupportedPlusCurrency } from '../../../constant';
 import { filterBookPurchaseData, sanitizeFrom, sendValidatedJSON } from '../../../util/ValidationHelper';
 import type { BookPurchaseData, BookGiftInfo, NFTBookListingInfo } from '../../../types/book';
+import checkoutRateLimit from '../../../middleware/checkoutRateLimit';
 import { jwtAuth, jwtOptionalAuth } from '../../../middleware/jwt';
 import {
   sendNFTBookGiftPendingClaimEmail,
@@ -147,7 +148,7 @@ router.post(
   },
 );
 
-router.post('/cart/new', jwtOptionalAuth('read:nftbook'), validateBody(BookCartNewBodySchema), async (req, res, next) => {
+router.post('/cart/new', jwtOptionalAuth('read:nftbook'), checkoutRateLimit, validateBody(BookCartNewBodySchema), async (req, res, next) => {
   try {
     const from = sanitizeFrom(req.query.from);
     const {
@@ -278,7 +279,7 @@ router.post('/cart/new', jwtOptionalAuth('read:nftbook'), validateBody(BookCartN
   }
 });
 
-router.get(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbook'), validateParams(BookClassIdParamsSchema), async (req, res, next) => {
+router.get(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbook'), checkoutRateLimit, validateParams(BookClassIdParamsSchema), async (req, res, next) => {
   const { classId } = req.params as Record<string, string>;
   try {
     const {
@@ -430,7 +431,7 @@ router.get(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbo
   }
 });
 
-router.post(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbook'), validateParams(BookClassIdParamsSchema), validateBody(BookPurchaseNewBodySchema), async (req, res, next) => {
+router.post(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbook'), checkoutRateLimit, validateParams(BookClassIdParamsSchema), validateBody(BookPurchaseNewBodySchema), async (req, res, next) => {
   try {
     const { classId } = req.params as Record<string, string>;
     const {
