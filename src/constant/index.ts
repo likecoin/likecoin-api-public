@@ -210,6 +210,11 @@ export type SupportedCheckoutUIMode = typeof SUPPORTED_CHECKOUT_UI_MODES[number]
 
 export const PLUS_PAID_TRIAL_PERIOD_DAYS_THRESHOLD = 7;
 export const PLUS_PAID_TRIAL_PRICE = 1;
+// Christmas campaign: paid-length trials are free from 2026-12-14 to 2026-12-31 HKT,
+// so the campaign starts and ends without a deploy.
+// Keep in lockstep with 3ook-com's shared/utils/pricing.ts.
+export const PLUS_FREE_TRIAL_FROM = '2026-12-14T00:00:00+08:00';
+export const PLUS_FREE_TRIAL_UNTIL = '2027-01-01T00:00:00+08:00';
 
 export const CHAIN_EXPLORER_URL = IS_TESTNET ? 'https://sepolia.basescan.org' : 'https://basescan.org';
 
