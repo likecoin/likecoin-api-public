@@ -32,6 +32,7 @@ import type { SupportedPlusCurrency } from '../../../constant';
 import { convertCurrencyToUSDPrice } from '../../pricing';
 import logServerEvents from '../../logServerEvents';
 import { sendIntercomEvent, updateIntercomUserAttributes } from '../../intercom';
+import { getStripePaymentDashboardURL, sendPlusSubscriptionSlackNotification } from '../../slack';
 import {
   createAirtablePlusGiftSalesRecord,
   createAirtableSubscriptionPaymentRecord,
@@ -625,6 +626,27 @@ export async function processPlusGiftStripePurchase(
     price: lineItem.price,
   });
 
+  // Webhook retries skip an existing cart, so a failed lookup must not block the claim email below.
+  const buyer = evmWallet
+    ? await getUserWithCivicLikerPropertiesByWallet(evmWallet).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error(err);
+      return null;
+    })
+    : null;
+  // Sent right after the cart like the sales row, since webhook retries skip an existing cart.
+  await sendPlusSubscriptionSlackNotification({
+    subscriptionId: paymentId,
+    email: email || 'N/A',
+    priceWithCurrency: `${((amountTotal || 0) / 100).toFixed(2)} ${(sessionCurrency || 'usd').toUpperCase()}`,
+    event: 'giftPurchased',
+    eventDetail: `${period} × ${quantity}`,
+    userId: buyer?.user || '',
+    stripeCustomerId: typeof session.customer === 'string' ? session.customer : session.customer?.id,
+    stripeLink: getStripePaymentDashboardURL(session.payment_intent as string | null, sessionId),
+    method: 'stripe',
+  });
+
   await sendPlusGiftPendingClaimEmail({
     fromName: giftFromName,
     fromEmail: email,
@@ -636,10 +658,6 @@ export async function processPlusGiftStripePurchase(
     claimToken,
     language: metadataLanguage || 'zh',
   });
-
-  const buyer = evmWallet
-    ? await getUserWithCivicLikerPropertiesByWallet(evmWallet)
-    : null;
 
   await logServerEvents('Purchase', {
     email: email || undefined,

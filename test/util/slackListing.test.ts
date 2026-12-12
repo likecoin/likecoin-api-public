@@ -11,6 +11,7 @@ const POST_MESSAGE_URL = 'https://slack.com/api/chat.postMessage';
 vi.mock('../../config/config', async (importOriginal) => ({
   ...(await importOriginal() as object),
   NFT_BOOK_LISTING_NOTIFICATION_CHANNEL_ID: 'CLISTING',
+  NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID: 'CSALES',
   NFT_BOOK_LISTING_HELD_MENTION_SLACK_USER_IDS: ['UHELD'],
   PUBLISHING_SLACK_BOT_TOKEN: 'xoxb-test',
   PUBLISHING_SLACK_SIGNING_SECRET: 'test-signing-secret',
@@ -23,6 +24,7 @@ vi.mock('axios', () => ({
 const {
   sendNFTBookNewListingSlackNotification,
   sendNFTBookApprovalUpdateSlackNotification,
+  sendMerchSalesSlackNotification,
 } = await import('../../src/util/slack');
 
 const postMock = vi.mocked(axios.post);
@@ -239,5 +241,51 @@ describe('listing notifications', () => {
     });
     const [message] = getPostedMessages();
     expect(message.text).toMatch(/^🙈 Approved but hidden《Test Book》/);
+  });
+});
+
+describe('merch sales notifications', () => {
+  beforeEach(() => {
+    postMock.mockReset();
+    postMock.mockResolvedValue({ data: { ok: true, ts: '111.222' } });
+  });
+
+  it('posts one message per order to the sales channel', async () => {
+    await sendMerchSalesSlackNotification({
+      paymentId: 'cart_1',
+      paymentIntentId: 'pi_1',
+      email: 'buyer@example.com',
+      items: [
+        {
+          classId: 'merch-a',
+          productName: 'Merch <!channel>',
+          priceName: 'List price',
+          quantity: 2,
+          unitPriceWithCurrency: '258 USD',
+          isPlusPrice: true,
+        },
+        {
+          classId: 'merch-b',
+          productName: 'Merch B',
+          priceName: 'Blue',
+          quantity: 1,
+          unitPriceWithCurrency: '100 USD',
+        },
+      ],
+      totalWithCurrency: '626.00 USD',
+      shippingCostWithCurrency: '10.00 USD',
+      shippingCountry: 'HK',
+      from: 'liker_land',
+    });
+    const [message] = getPostedMessages();
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(message.channel).toBe('CSALES');
+    expect(message.text).toMatch(/^🛍️ \*Merch Sales Notification\*/);
+    expect(message.text).not.toContain('Sold a');
+    expect(message.text).toContain('Merch &lt;!channel&gt;');
+    expect(message.text).toContain('(List price): 2 × 258 USD (member price)');
+    expect(message.text).toContain('(Blue): 1 × 100 USD ·');
+    expect(message.text).toContain('Total *626.00 USD* incl. 10.00 USD shipping, shipping to HK');
+    expect(message.text).toContain('/payments/pi_1|cart_1>');
   });
 });
