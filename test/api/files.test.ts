@@ -2,7 +2,7 @@ import {
   describe, it, expect, vi, beforeEach,
 } from 'vitest';
 import { IncomingMessage, ServerResponse } from 'http';
-import { Readable } from 'stream';
+import { PassThrough, Readable, pipeline } from 'stream';
 import { Socket } from 'net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import axiosist from './axiosist';
@@ -10,6 +10,7 @@ import { jwtSign } from './jwt';
 import { testingWallet1, testingLikeWallet1 } from './data';
 import { iscnArweaveTxCollection } from '../../src/util/firebase';
 import { serveTierFile } from '../../src/util/api/arweave/serve';
+import { sleep } from '../../src/util/misc';
 
 const OPEN_ID = 'files-open-cover';
 const PROTECTED_ID = 'files-protected-ebook';
@@ -28,6 +29,7 @@ let bytesPulled = 0;
 let readError: { code: number } | null = null;
 let streamError: { code: number } | null = null;
 let missingObjects: string[] = [];
+let lazySource: Readable | null = null;
 
 // Per-file for the same reason as arweave-content.test.ts: a global stub would
 // make the protected bucket look configured to unrelated suites.
@@ -41,13 +43,14 @@ vi.mock('../../src/util/gcloudStorage', async (importOriginal) => {
       if (readError) throw readError;
       if (missingObjects.includes(objectPath)) throw Object.assign(new Error('No such object'), { code: 404 });
       // Pulled lazily so a HEAD that never reads the body leaves the count at zero.
+      const stream = lazySource ?? (streamError
+        ? new Readable({ read() { this.destroy(Object.assign(new Error('gone'), streamError)); } })
+        : Readable.from((function* yieldOnce() {
+          bytesPulled += PLAINTEXT.length;
+          yield PLAINTEXT;
+        }())));
       return {
-        stream: streamError
-          ? new Readable({ read() { this.destroy(Object.assign(new Error('gone'), streamError)); } })
-          : Readable.from((function* yieldOnce() {
-            bytesPulled += PLAINTEXT.length;
-            yield PLAINTEXT;
-          }())),
+        stream,
         contentType: objectPath === ARWEAVE_ID ? 'image/png' : 'application/octet-stream',
         size: PLAINTEXT.length,
       };
@@ -65,6 +68,7 @@ describe('Public files API', () => {
     bytesPulled = 0;
     readError = null;
     streamError = null;
+    lazySource = null;
     missingObjects = [GONE_ARWEAVE_ID];
     await iscnArweaveTxCollection.doc(PROTECTED_ARWEAVE_ID).set({
       tier: 'protected',
@@ -216,16 +220,18 @@ describe('Public files API', () => {
   });
 });
 
+const makeResponse = () => Object.setPrototypeOf(
+  new ServerResponse(new IncomingMessage(new Socket())),
+  express.response,
+) as Response;
+
 // Driven without HTTP: once the stream errors, pipeline destroys the socket in the
 // same tick, so whether the error page reaches a client depends on router timing.
 // The header state at the moment the error is forwarded is what a cache would see.
 describe('serveTierFile when the stream fails before the first byte', () => {
   const serve = async (code: number) => {
     streamError = { code };
-    const res = Object.setPrototypeOf(
-      new ServerResponse(new IncomingMessage(new Socket())),
-      express.response,
-    ) as Response;
+    const res = makeResponse();
     type Forwarded = { error: unknown; cacheControl: unknown };
     const forwarded = await new Promise<Forwarded>((resolve, reject) => {
       const next = ((error: unknown) => resolve({
@@ -253,5 +259,37 @@ describe('serveTierFile when the stream fails before the first byte', () => {
 
     expect(error).toMatchObject({ message: 'gone' });
     expect(cacheControl).toBe('no-store');
+  });
+});
+
+// Mirrors File#createReadStream: the request starts on the first read and its
+// response is piped in later, which throws if the stream was destroyed meanwhile.
+function createLazyGcsStream(): PassThrough {
+  const stream = new PassThrough();
+  const { read } = stream;
+  stream.read = function lazyRead(size?: number) {
+    stream.read = read;
+    setTimeout(() => pipeline(Readable.from([PLAINTEXT]), stream, () => {}), 20);
+    return read.call(this, size);
+  };
+  return stream;
+}
+
+describe('serveTierFile when the reader leaves before GCS responds', () => {
+  it('releases the source without crashing the process', async () => {
+    const source = createLazyGcsStream();
+    lazySource = source;
+    const res = makeResponse();
+    const next = vi.fn();
+    const served = serveTierFile({ method: 'GET', destroyed: false } as Request, res, next, {
+      tier: 'open',
+      objectPath: OPEN_ID,
+    });
+    setTimeout(() => res.destroy(), 5);
+    await served;
+    await sleep(50);
+
+    expect(source.destroyed).toBe(true);
+    expect(next).not.toHaveBeenCalled();
   });
 });

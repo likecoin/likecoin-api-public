@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { once } from 'events';
 import { pipeline } from 'stream';
 import { type ContentTier, getTierFileStream } from '../../gcloudStorage';
 import { isNotFoundError } from '../../misc';
@@ -49,6 +50,18 @@ export async function serveTierFile(
   if (req.method === 'HEAD') {
     stream.destroy();
     res.end();
+    return;
+  }
+  // The GCS stream only wires up its response on the first read. Destroying it
+  // while that request is in flight throws inside the library and kills the
+  // process, so hold the source until its first chunk lands.
+  try {
+    await once(stream, 'readable');
+  } catch {
+    return; // forwardUnsent already answered from the 'error' event.
+  }
+  if (res.destroyed) {
+    stream.destroy();
     return;
   }
   // pipeline, not pipe: pipe only unpipes on a client abort, leaving the GCS
