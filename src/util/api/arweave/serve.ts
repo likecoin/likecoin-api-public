@@ -60,7 +60,7 @@ export async function serveTierFile(
   } catch {
     return; // forwardUnsent already answered from the 'error' event.
   }
-  if (req.destroyed || res.destroyed) {
+  if (res.destroyed) {
     stream.destroy();
     return;
   }
