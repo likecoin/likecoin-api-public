@@ -403,8 +403,9 @@ router.get(
   },
 );
 
-// Books of any of the given genres, newest first. Page 1 leads with the books of the
-// `pick` CMS tags that are of these genres; later pages may repeat them, so clients dedupe.
+// Books of any of the given genres, newest first. Page 1 leads with up to `limit` matching
+// books of the `pick` CMS tags, on top of the page itself, so the cursor skips nothing.
+// Later pages may repeat them, so clients dedupe.
 router.get('/list/genre', jwtOptionalAuth('read:nftbook'), validateQuery(BookGenreListQuerySchema), async (req: QueryRequest<BookGenreListQuery>, res, next) => {
   try {
     const {

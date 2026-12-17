@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import {
+  describe, it, expect, vi,
+} from 'vitest';
 import axiosist from './axiosist';
 import mockEVMAddress from './address';
 import { likeNFTBookCollection } from '../../src/util/firebase';
@@ -92,6 +94,29 @@ describe('GET /list/genre', () => {
       tagIds: ['picks-fiction'], genres: ['Fiction'], limit: 1,
     });
     expect(picks.map((b) => b.id)).toEqual([ID_PICK_FIRST]);
+  });
+
+  it('reads past the first batch of a long tag, and no further than needed', async () => {
+    // The stub ignores offset and limit, so page a fake tag of 250 books by hand.
+    const books = Array.from({ length: 250 }, (_, i) => ({
+      id: `${i}`,
+      data: () => ({ genre: i === 120 ? 'Humor' : 'Fiction', cmsTags: { long: i } }),
+    }));
+    const offsets: number[] = [];
+    let offset = 0;
+    const query: any = {
+      orderBy: () => query,
+      offset: (n: number) => { offset = n; offsets.push(n); return query; },
+      limit: (n: number) => ({ get: async () => ({ docs: books.slice(offset, offset + n) }) }),
+    };
+    const spy = vi.spyOn(likeNFTBookCollection, 'where').mockReturnValue(query);
+    try {
+      const picks = await listNFTBookPicksByGenres({ tagIds: ['long'], genres: ['Humor'], limit: 1 });
+      expect(picks.map((b) => b.id)).toEqual(['120']);
+      expect(offsets).toEqual([0, 100]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('leaves picks off later pages', async () => {

@@ -3,9 +3,26 @@ import { likeNFTBookCollection } from '../../../firebase';
 import { listHandpickedNFTBookInfo } from './cms';
 import { BOOK_CATEGORY_VALUES } from './suggest';
 
-// Enough to cover a pick tag's whole list, so picks of other genres can't crowd out matches.
-// Genre and library are filtered in memory: a `cmsTags.<tag>` order can't share an index.
-const PICK_TAG_BOOK_LIMIT = 200;
+const PICK_TAG_BATCH_SIZE = 100;
+
+type ListingWithId = NFTBookListingInfo & { id: string };
+
+// Reads the tag in batches until `limit` books match or the tag runs out.
+// Matched in memory, since each `cmsTags.<tag>` would need its own composite index.
+async function listMatchingHandpickedBooks(
+  tagId: string,
+  isMatch: (book: ListingWithId) => boolean,
+  limit: number,
+): Promise<ListingWithId[]> {
+  const matches: ListingWithId[] = [];
+  for (let offset = 0; matches.length < limit; offset += PICK_TAG_BATCH_SIZE) {
+    // eslint-disable-next-line no-await-in-loop
+    const books = await listHandpickedNFTBookInfo(tagId, { offset, limit: PICK_TAG_BATCH_SIZE });
+    matches.push(...books.filter(isMatch));
+    if (books.length < PICK_TAG_BATCH_SIZE) break;
+  }
+  return matches;
+}
 
 // Up to `limit` books on the pick tags that are of these genres, in tag order;
 // the first tag wins a tie. One query per tag, since Firestore can't sort
@@ -20,18 +37,16 @@ export async function listNFTBookPicksByGenres({
   genres: string[];
   isPlusReadingEnabled?: boolean;
   limit: number;
-}): Promise<(NFTBookListingInfo & { id: string })[]> {
+}): Promise<ListingWithId[]> {
+  const isMatch = (book: ListingWithId) => !!book.genre && genres.includes(book.genre)
+    && (isPlusReadingEnabled === undefined || book.isPlusReadingEnabled === isPlusReadingEnabled);
   const tagBooks = await Promise.all(tagIds.map(
-    (tagId) => listHandpickedNFTBookInfo(tagId, { limit: PICK_TAG_BOOK_LIMIT }),
+    (tagId) => listMatchingHandpickedBooks(tagId, isMatch, limit),
   ));
-  const genreSet = new Set(genres);
   const seenIds = new Set<string>();
-  return tagBooks.flat().filter((book) => {
-    if (seenIds.has(book.id) || !book.genre || !genreSet.has(book.genre)) return false;
-    const isOutOfScope = isPlusReadingEnabled !== undefined
-      && book.isPlusReadingEnabled !== isPlusReadingEnabled;
-    if (isOutOfScope) return false;
-    seenIds.add(book.id);
+  return tagBooks.flat().filter(({ id }) => {
+    if (seenIds.has(id)) return false;
+    seenIds.add(id);
     return true;
   }).slice(0, limit);
 }
