@@ -902,15 +902,22 @@ export async function listFilteredNFTBookInfo({
   limit,
   key,
 }: {
-  filter: 'free' | 'drm-free';
+  // A genre filter needs composite indexes (genre, timestamp desc)
+  // and (genre, isPlusReadingEnabled, timestamp desc).
+  filter: 'free' | 'drm-free' | { genres: string[] };
   isPlusReadingEnabled?: boolean;
   before?: number;
   limit?: number;
   key?: number;
 }) {
-  let snapshot = filter === 'free'
-    ? likeNFTBookCollection.where('minPriceInDecimal', '==', 0)
-    : likeNFTBookCollection.where('hideDownload', '==', false);
+  let snapshot;
+  if (typeof filter === 'object') {
+    snapshot = likeNFTBookCollection.where('genre', 'in', filter.genres);
+  } else if (filter === 'free') {
+    snapshot = likeNFTBookCollection.where('minPriceInDecimal', '==', 0);
+  } else {
+    snapshot = likeNFTBookCollection.where('hideDownload', '==', false);
+  }
   if (isPlusReadingEnabled !== undefined) {
     snapshot = snapshot.where('isPlusReadingEnabled', '==', isPlusReadingEnabled);
   }
