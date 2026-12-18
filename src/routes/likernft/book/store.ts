@@ -257,7 +257,7 @@ function toVisibleListingInfos(
   });
 }
 
-function sendTimestampListPage(
+function sendBookListResponse(
   req: Pick<Request, 'user'>,
   res: Response,
   { list, nextKey }: {
@@ -296,7 +296,7 @@ router.get('/list', jwtOptionalAuth('read:nftbook'), validateQuery(BookListQuery
     const list = toVisibleListingInfos(ownedBookInfos, req, productType, {
       shouldIncludeUnlisted: unlisted === '1',
     });
-    sendTimestampListPage(req, res, { list, nextKey: getTimestampNextKey(ownedBookInfos, limit) });
+    sendBookListResponse(req, res, { list, nextKey: getTimestampNextKey(ownedBookInfos, limit) });
   } catch (err) {
     next(err);
   }
@@ -326,7 +326,7 @@ function createDerivedListHandler(filter: 'free' | 'drm-free') {
 
       const bookInfos = await listFilteredNFTBookInfo(conditions);
       const list = toVisibleListingInfos(bookInfos, req, productType);
-      sendTimestampListPage(req, res, { list, nextKey: getTimestampNextKey(bookInfos, limit) });
+      sendBookListResponse(req, res, { list, nextKey: getTimestampNextKey(bookInfos, limit) });
     } catch (err) {
       next(err);
     }
@@ -431,7 +431,7 @@ router.get('/list/genre', jwtOptionalAuth('read:nftbook'), validateQuery(BookGen
     ]);
     const { books, nextKey } = mergeGenrePage(picks, bookInfos, limit);
     const list = toVisibleListingInfos(books, req, productType);
-    sendTimestampListPage(req, res, { list, nextKey });
+    sendBookListResponse(req, res, { list, nextKey });
   } catch (err) {
     next(err);
   }
