@@ -8,11 +8,21 @@ const ACCESS_TOKEN = 'access-token-1';
 const linkUrlOf = (txHash: string) => `https://${API_HOSTNAME}/arweave/v2/link/${txHash}`;
 
 describe('listing notification file URL', () => {
-  it('appends the access token to a /v2/link URL', async () => {
+  it('keeps /v2/link with the access token for a file without GCS copy', async () => {
     const txHash = 'tx-notification-link';
     await iscnArweaveTxCollection.doc(txHash).set({ accessToken: ACCESS_TOKEN });
     expect(await getListingNotificationFileUrl(linkUrlOf(txHash)))
       .toBe(`${linkUrlOf(txHash)}?token=${ACCESS_TOKEN}`);
+  });
+
+  it('points a GCS-ingested file at /v2/content with the access token', async () => {
+    const txHash = 'tx-notification-gcs';
+    await iscnArweaveTxCollection.doc(txHash).set({
+      accessToken: ACCESS_TOKEN,
+      contentBucketPath: txHash,
+    });
+    expect(await getListingNotificationFileUrl(linkUrlOf(txHash)))
+      .toBe(`https://${API_HOSTNAME}/arweave/v2/content/${txHash}?token=${ACCESS_TOKEN}`);
   });
 
   it('keeps a /v2/link URL unchanged when the tx has no access token', async () => {
