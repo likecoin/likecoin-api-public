@@ -98,26 +98,42 @@ describe('GET /list/genre', () => {
   });
 
   it('reads past the first batch of a long tag, and no further than needed', async () => {
-    // The stub ignores offset and limit, so page a fake tag of 250 books by hand.
+    // The stub ignores cursors and limits, so page a fake tag of 250 books by hand.
     const books = Array.from({ length: 250 }, (_, i) => ({
       id: `${i}`,
       data: () => ({ genre: i === 120 ? 'Humor' : 'Fiction', cmsTags: { long: i } }),
     }));
-    const offsets: number[] = [];
-    let offset = 0;
+    const starts: number[] = [];
+    let start = 0;
     const query: any = {
       orderBy: () => query,
-      offset: (n: number) => { offset = n; offsets.push(n); return query; },
-      limit: (n: number) => ({ get: async () => ({ docs: books.slice(offset, offset + n) }) }),
+      startAfter: (doc: any) => { start = books.indexOf(doc) + 1; return query; },
+      limit: (n: number) => ({
+        get: async () => {
+          starts.push(start);
+          const docs = books.slice(start, start + n);
+          start = 0;
+          return { docs };
+        },
+      }),
     };
     const spy = vi.spyOn(likeNFTBookCollection, 'where').mockReturnValue(query);
     try {
       const picks = await listNFTBookPicksByGenres({ tagIds: ['long'], genres: ['Humor'], limit: 1 });
       expect(picks.map((b) => b.id)).toEqual(['120']);
-      expect(offsets).toEqual([0, 100]);
+      expect(starts).toEqual([0, 100]);
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('gives a hidden pick\'s slot to the next visible one', async () => {
+    await makeNFTBookStub(ID_HIDDEN, { genre: 'Fiction', isHidden: true, cmsTags: { 'picks-fiction': 0 } });
+    await makeNFTBookStub(ID_PICK_FIRST, { genre: 'Fiction', cmsTags: { 'picks-fiction': 1 } });
+
+    const res = await get(`${BASE_URL}/list/genre?genre=Fiction&pick=picks-fiction&limit=1`);
+    expect(res.status).toBe(200);
+    expect(res.data.list.map((b: any) => b.classId)).toEqual([ID_PICK_FIRST]);
   });
 
   it('leaves picks off later pages', async () => {

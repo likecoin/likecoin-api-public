@@ -1,15 +1,17 @@
 import type { NFTBookListingInfo } from '../../../../types/book';
 import { likeNFTBookCollection } from '../../../firebase';
-import { listHandpickedNFTBookInfo } from './cms';
+import { listHandpickedNFTBookInfoBatch } from './cms';
 import { getTimestampNextKey } from './index';
 import { TIMESTAMP_CURSOR_MAX } from './schemas';
 import { BOOK_CATEGORY_VALUES } from './suggest';
 
 const PICK_TAG_BATCH_SIZE = 100;
+// The bulk tag API sets up to 500 books per call, so this covers a full tag.
+const PICK_TAG_MAX_BATCHES = 5;
 
 type ListingWithId = NFTBookListingInfo & { id: string };
 
-// Reads the tag in batches until `limit` books match or the tag runs out.
+// Reads the tag in batches until `limit` books match, the tag runs out or the batch cap hits.
 // Matched in memory, since each `cmsTags.<tag>` would need its own composite index.
 async function listMatchingHandpickedBooks(
   tagId: string,
@@ -17,31 +19,40 @@ async function listMatchingHandpickedBooks(
   limit: number,
 ): Promise<ListingWithId[]> {
   const matches: ListingWithId[] = [];
-  for (let offset = 0; matches.length < limit; offset += PICK_TAG_BATCH_SIZE) {
+  let cursor: FirebaseFirestore.DocumentSnapshot | undefined;
+  for (let batch = 0; batch < PICK_TAG_MAX_BATCHES && matches.length < limit; batch += 1) {
     // eslint-disable-next-line no-await-in-loop
-    const books = await listHandpickedNFTBookInfo(tagId, { offset, limit: PICK_TAG_BATCH_SIZE });
-    matches.push(...books.filter(isMatch));
-    if (books.length < PICK_TAG_BATCH_SIZE) break;
+    const result = await listHandpickedNFTBookInfoBatch(tagId, {
+      limit: PICK_TAG_BATCH_SIZE,
+      cursor,
+    });
+    matches.push(...result.books.filter(isMatch));
+    if (result.books.length < PICK_TAG_BATCH_SIZE) break;
+    ({ cursor } = result);
   }
   return matches;
 }
 
 // Up to `limit` books on the pick tags that are of these genres, in tag order;
 // the first tag wins a tie. One query per tag, since Firestore can't sort
-// picks by tag order and the rest by time in one query.
+// picks by tag order and the rest by time in one query. `isEligible` drops books
+// the viewer can't see before they take a slot.
 export async function listNFTBookPicksByGenres({
   tagIds,
   genres,
   isPlusReadingEnabled,
   limit,
+  isEligible = () => true,
 }: {
   tagIds: string[];
   genres: string[];
   isPlusReadingEnabled?: boolean;
   limit: number;
+  isEligible?: (book: ListingWithId) => boolean;
 }): Promise<ListingWithId[]> {
   const isMatch = (book: ListingWithId) => !!book.genre && genres.includes(book.genre)
-    && (isPlusReadingEnabled === undefined || book.isPlusReadingEnabled === isPlusReadingEnabled);
+    && (isPlusReadingEnabled === undefined || book.isPlusReadingEnabled === isPlusReadingEnabled)
+    && isEligible(book);
   const tagBooks = await Promise.all(tagIds.map(
     (tagId) => listMatchingHandpickedBooks(tagId, isMatch, limit),
   ));

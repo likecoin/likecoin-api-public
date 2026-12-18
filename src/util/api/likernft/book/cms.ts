@@ -142,19 +142,40 @@ function normalizeConditions(conditions: NFTBookCMSTag['conditions']) {
 
 // Books on the tag, in the tag's order. Filtered to docs with the tag entry set,
 // since orderBy alone misses nested maps; order values are non-negative ints.
+function getHandpickedQuery(tagId: string) {
+  return likeNFTBookCollection
+    .where(`cmsTags.${tagId}`, '>=', 0)
+    .orderBy(`cmsTags.${tagId}`, 'asc');
+}
+
+function toHandpickedBooks(
+  docs: FirebaseFirestore.QueryDocumentSnapshot<NFTBookListingInfo>[],
+  tagId: string,
+) {
+  return docs
+    .map((doc) => ({ id: doc.id, ...(doc.data() as NFTBookListingInfo) }))
+    .sort((a, b) => (a.cmsTags?.[tagId] ?? 0) - (b.cmsTags?.[tagId] ?? 0));
+}
+
 export async function listHandpickedNFTBookInfo(
   tagId: string,
   { offset = 0, limit }: { offset?: number; limit: number },
 ) {
-  const snapshot = await likeNFTBookCollection
-    .where(`cmsTags.${tagId}`, '>=', 0)
-    .orderBy(`cmsTags.${tagId}`, 'asc')
-    .offset(offset)
-    .limit(limit)
-    .get();
-  return snapshot.docs
-    .map((doc) => ({ id: doc.id, ...(doc.data() as NFTBookListingInfo) }))
-    .sort((a, b) => (a.cmsTags?.[tagId] ?? 0) - (b.cmsTags?.[tagId] ?? 0));
+  const snapshot = await getHandpickedQuery(tagId).offset(offset).limit(limit).get();
+  return toHandpickedBooks(snapshot.docs, tagId);
+}
+
+// Resumes after `cursor`, the last doc of the previous batch, so no doc is read twice.
+export async function listHandpickedNFTBookInfoBatch(
+  tagId: string,
+  { limit, cursor }: { limit: number; cursor?: FirebaseFirestore.DocumentSnapshot },
+) {
+  const query = cursor ? getHandpickedQuery(tagId).startAfter(cursor) : getHandpickedQuery(tagId);
+  const snapshot = await query.limit(limit).get();
+  return {
+    books: toHandpickedBooks(snapshot.docs, tagId),
+    cursor: snapshot.docs[snapshot.docs.length - 1],
+  };
 }
 
 // Handpicked books first, then condition-matched books by timestamp desc

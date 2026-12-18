@@ -421,7 +421,11 @@ router.get('/list/genre', jwtOptionalAuth('read:nftbook'), validateQuery(BookGen
       }),
       before === undefined && key === undefined && pickTagIds.length
         ? listNFTBookPicksByGenres({
-          tagIds: pickTagIds, genres, isPlusReadingEnabled, limit,
+          tagIds: pickTagIds,
+          genres,
+          isPlusReadingEnabled,
+          limit,
+          isEligible: (book) => toVisibleListingInfos([book], req, productType).length > 0,
         })
         : [],
     ]);
