@@ -6,6 +6,7 @@ import multer from 'multer';
 import {
   formatPriceInfo,
   getNftBookInfo,
+  getTimestampNextKey,
   listLatestNFTBookInfo,
   listFilteredNFTBookInfo,
   listNFTBookInfoByISBN,
@@ -34,7 +35,11 @@ import {
   getBookTimestampMillis,
 } from '../../../util/api/likernft/book/cms';
 import { listBestsellingNFTBookInfo } from '../../../util/api/likernft/book/sales';
-import { countNFTBookInfoByGenre, listNFTBookPicksByGenres } from '../../../util/api/likernft/book/genre';
+import {
+  countNFTBookInfoByGenre,
+  listNFTBookPicksByGenres,
+  mergeGenrePage,
+} from '../../../util/api/likernft/book/genre';
 import transferNFTBookOwnership from '../../../util/api/likernft/book/ownership';
 import {
   ImageUploadBodySchema,
@@ -252,21 +257,14 @@ function toVisibleListingInfos(
   });
 }
 
-// Cursor off the unfiltered Firestore page: filtered-out docs (hidden / redirected)
-// must not end pagination early. Null on a short page or a doc missing its timestamp.
 function sendTimestampListPage(
   req: Pick<Request, 'user'>,
   res: Response,
-  { bookInfos, list, limit }: {
-    bookInfos: { timestamp?: { toMillis(): number } }[];
+  { list, nextKey }: {
     list: z.infer<typeof BookListResponseSchema>['list'];
-    limit: number;
+    nextKey: number | null;
   },
 ) {
-  const lastBookInfo = bookInfos[bookInfos.length - 1];
-  const nextKey = bookInfos.length < limit
-    ? null
-    : (lastBookInfo?.timestamp?.toMillis() ?? null);
   res.set('Cache-Control', req.user ? 'no-store' : `public, max-age=60, s-maxage=60, stale-while-revalidate=${ONE_DAY_IN_S}, stale-if-error=${ONE_DAY_IN_S}`);
   sendValidatedJSON(res, BookListResponseSchema, { list, nextKey });
 }
@@ -298,7 +296,7 @@ router.get('/list', jwtOptionalAuth('read:nftbook'), validateQuery(BookListQuery
     const list = toVisibleListingInfos(ownedBookInfos, req, productType, {
       shouldIncludeUnlisted: unlisted === '1',
     });
-    sendTimestampListPage(req, res, { bookInfos: ownedBookInfos, list, limit });
+    sendTimestampListPage(req, res, { list, nextKey: getTimestampNextKey(ownedBookInfos, limit) });
   } catch (err) {
     next(err);
   }
@@ -328,7 +326,7 @@ function createDerivedListHandler(filter: 'free' | 'drm-free') {
 
       const bookInfos = await listFilteredNFTBookInfo(conditions);
       const list = toVisibleListingInfos(bookInfos, req, productType);
-      sendTimestampListPage(req, res, { bookInfos, list, limit });
+      sendTimestampListPage(req, res, { list, nextKey: getTimestampNextKey(bookInfos, limit) });
     } catch (err) {
       next(err);
     }
@@ -403,9 +401,8 @@ router.get(
   },
 );
 
-// Books of any of the given genres, newest first. Page 1 leads with up to `limit` matching
-// books of the `pick` CMS tags, on top of the page itself, so the cursor skips nothing.
-// Later pages may repeat them, so clients dedupe.
+// Books of any of the given genres, newest first. Page 1 leads with the matching books
+// of the `pick` CMS tags; later pages may repeat them, so clients dedupe.
 router.get('/list/genre', jwtOptionalAuth('read:nftbook'), validateQuery(BookGenreListQuerySchema), async (req: QueryRequest<BookGenreListQuery>, res, next) => {
   try {
     const {
@@ -428,13 +425,9 @@ router.get('/list/genre', jwtOptionalAuth('read:nftbook'), validateQuery(BookGen
         })
         : [],
     ]);
-    const pickIds = new Set(picks.map((b) => b.id));
-    const list = toVisibleListingInfos(
-      [...picks, ...bookInfos.filter((b) => !pickIds.has(b.id))],
-      req,
-      productType,
-    );
-    sendTimestampListPage(req, res, { bookInfos, list, limit });
+    const { books, nextKey } = mergeGenrePage(picks, bookInfos, limit);
+    const list = toVisibleListingInfos(books, req, productType);
+    sendTimestampListPage(req, res, { list, nextKey });
   } catch (err) {
     next(err);
   }

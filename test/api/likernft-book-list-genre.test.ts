@@ -5,7 +5,8 @@ import axiosist from './axiosist';
 import mockEVMAddress from './address';
 import { likeNFTBookCollection } from '../../src/util/firebase';
 import { makeTimestampFromMillis as ts } from '../stub/firebase';
-import { listNFTBookPicksByGenres } from '../../src/util/api/likernft/book/genre';
+import { listNFTBookPicksByGenres, mergeGenrePage } from '../../src/util/api/likernft/book/genre';
+import { TIMESTAMP_CURSOR_MAX } from '../../src/util/api/likernft/book/schemas';
 
 const BASE_URL = '/api/likernft/book/store';
 
@@ -138,6 +139,33 @@ describe('GET /list/genre', () => {
     });
 
     expect(await listIds('genre=Fiction&pick=picks-fiction&library=1')).toEqual([ID_LIBRARY]);
+  });
+});
+
+describe('mergeGenrePage', () => {
+  const book = (id: string, millis = 0) => ({ id, timestamp: ts(millis) }) as any;
+  const ids = (books: any[]) => books.map((b) => b.id);
+
+  it('fills the page after the picks and resumes after the last genre book used', () => {
+    const { books, nextKey } = mergeGenrePage(
+      [book('p1')],
+      [book('a', 3000), book('p1', 2000), book('b', 1000), book('c', 500)],
+      3,
+    );
+    expect(ids(books)).toEqual(['p1', 'a', 'b']);
+    expect(nextKey).toBe(1000);
+  });
+
+  it('resumes from the newest book when picks fill the page', () => {
+    const { books, nextKey } = mergeGenrePage([book('p1'), book('p2')], [book('a', 3000)], 2);
+    expect(ids(books)).toEqual(['p1', 'p2']);
+    expect(nextKey).toBe(TIMESTAMP_CURSOR_MAX);
+  });
+
+  it('ends on a short genre page that was used up', () => {
+    const { books, nextKey } = mergeGenrePage([book('p1')], [book('a', 3000)], 5);
+    expect(ids(books)).toEqual(['p1', 'a']);
+    expect(nextKey).toBeNull();
   });
 });
 

@@ -895,6 +895,16 @@ export async function listLatestNFTBookInfo({
   });
 }
 
+// Cursor off the unfiltered Firestore page: filtered-out docs (hidden / redirected)
+// must not end pagination early. Null on a short page or a doc missing its timestamp.
+export function getTimestampNextKey(
+  bookInfos: { timestamp?: { toMillis(): number } }[],
+  limit: number,
+): number | null {
+  if (bookInfos.length < limit) return null;
+  return bookInfos[bookInfos.length - 1]?.timestamp?.toMillis() ?? null;
+}
+
 export async function listFilteredNFTBookInfo({
   filter,
   isPlusReadingEnabled,

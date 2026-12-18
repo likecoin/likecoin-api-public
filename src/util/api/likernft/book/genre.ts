@@ -1,6 +1,8 @@
 import type { NFTBookListingInfo } from '../../../../types/book';
 import { likeNFTBookCollection } from '../../../firebase';
 import { listHandpickedNFTBookInfo } from './cms';
+import { getTimestampNextKey } from './index';
+import { TIMESTAMP_CURSOR_MAX } from './schemas';
 import { BOOK_CATEGORY_VALUES } from './suggest';
 
 const PICK_TAG_BATCH_SIZE = 100;
@@ -49,6 +51,30 @@ export async function listNFTBookPicksByGenres({
     seenIds.add(id);
     return true;
   }).slice(0, limit);
+}
+
+// Picks lead, then the genre page fills the rest of `limit`. The cursor resumes after the
+// last genre book used, or from the newest book when picks fill the whole page.
+export function mergeGenrePage<T extends ListingWithId>(
+  picks: T[],
+  bookInfos: T[],
+  limit: number,
+): { books: T[]; nextKey: number | null } {
+  const pickIds = new Set(picks.map((b) => b.id));
+  const books = [...picks];
+  let usedCount = 0;
+  while (books.length < limit && usedCount < bookInfos.length) {
+    const book = bookInfos[usedCount];
+    usedCount += 1;
+    if (!pickIds.has(book.id)) books.push(book);
+  }
+  if (usedCount === bookInfos.length) {
+    return { books, nextKey: getTimestampNextKey(bookInfos, limit) };
+  }
+  const nextKey = usedCount
+    ? (bookInfos[usedCount - 1].timestamp?.toMillis() ?? null)
+    : TIMESTAMP_CURSOR_MAX;
+  return { books, nextKey };
 }
 
 // Listing counts per genre, zeros left out. Counts include hidden and redirected

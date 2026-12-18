@@ -279,9 +279,10 @@ export const BookSearchQuerySchema = z.object({
 
 // Timestamp cursor in ms, bounded to what Firestore's Timestamp can hold (years 0001–9999)
 // so an out-of-range value is a 400 here rather than a throw in `Timestamp.fromMillis`.
+export const TIMESTAMP_CURSOR_MAX = 253402300799999;
 const TimestampCursorSchema = z.coerce.number().int()
   .min(-62135596800000)
-  .max(253402300799999)
+  .max(TIMESTAMP_CURSOR_MAX)
   .optional();
 
 export const BookListPaginationQuerySchema = z.object({
