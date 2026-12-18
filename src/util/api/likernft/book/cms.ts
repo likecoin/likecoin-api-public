@@ -140,20 +140,51 @@ function normalizeConditions(conditions: NFTBookCMSTag['conditions']) {
   };
 }
 
+// Books on the tag, in the tag's order. Filtered to docs with the tag entry set,
+// since orderBy alone misses nested maps; order values are non-negative ints.
+function getHandpickedQuery(tagId: string) {
+  return likeNFTBookCollection
+    .where(`cmsTags.${tagId}`, '>=', 0)
+    .orderBy(`cmsTags.${tagId}`, 'asc');
+}
+
+function toHandpickedBooks(
+  docs: FirebaseFirestore.QueryDocumentSnapshot<NFTBookListingInfo>[],
+  tagId: string,
+) {
+  return docs
+    .map((doc) => ({ id: doc.id, ...(doc.data() as NFTBookListingInfo) }))
+    .sort((a, b) => (a.cmsTags?.[tagId] ?? 0) - (b.cmsTags?.[tagId] ?? 0));
+}
+
+export async function listHandpickedNFTBookInfo(
+  tagId: string,
+  { offset = 0, limit }: { offset?: number; limit: number },
+) {
+  const snapshot = await getHandpickedQuery(tagId).offset(offset).limit(limit).get();
+  return toHandpickedBooks(snapshot.docs, tagId);
+}
+
+// Resumes after `cursor`, the last doc of the previous batch, so no doc is read twice.
+export async function listHandpickedNFTBookInfoBatch(
+  tagId: string,
+  { limit, cursor }: { limit: number; cursor?: FirebaseFirestore.DocumentSnapshot },
+) {
+  const query = cursor ? getHandpickedQuery(tagId).startAfter(cursor) : getHandpickedQuery(tagId);
+  const snapshot = await query.limit(limit).get();
+  return {
+    books: toHandpickedBooks(snapshot.docs, tagId),
+    cursor: snapshot.docs[snapshot.docs.length - 1],
+  };
+}
+
 // Handpicked books first, then condition-matched books by timestamp desc
 async function listNFTBookInfoByCMSTagConditions(
   tagId: string,
   conditions: NonNullable<NFTBookCMSTag['conditions']>,
   { offset, limit }: { offset: number; limit: number },
 ) {
-  const manualSnap = await likeNFTBookCollection
-    .where(`cmsTags.${tagId}`, '>=', 0)
-    .orderBy(`cmsTags.${tagId}`, 'asc')
-    .limit(offset + limit)
-    .get();
-  const manualBooks = manualSnap.docs
-    .map((doc) => ({ id: doc.id, ...(doc.data() as NFTBookListingInfo) }))
-    .sort((a, b) => (a.cmsTags?.[tagId] ?? 0) - (b.cmsTags?.[tagId] ?? 0));
+  const manualBooks = await listHandpickedNFTBookInfo(tagId, { limit: offset + limit });
 
   // A full result serves the whole page; otherwise it is the complete handpicked list.
   if (manualBooks.length >= offset + limit) return manualBooks.slice(offset, offset + limit);
@@ -207,15 +238,7 @@ export async function listNFTBookInfoByCMSTag(
   if (Object.values(normalizedConditions).some((names) => names.length)) {
     return listNFTBookInfoByCMSTagConditions(tagId, normalizedConditions, { offset, limit });
   }
-  // Filter to docs with the tag entry set; orderBy alone misses nested maps.
-  // Order values are non-negative ints, so `>= 0` works as an existence check.
-  const query = await likeNFTBookCollection
-    .where(`cmsTags.${tagId}`, '>=', 0)
-    .orderBy(`cmsTags.${tagId}`, 'asc')
-    .offset(offset)
-    .limit(limit)
-    .get();
-  return query.docs.map((doc) => ({ id: doc.id, ...(doc.data() as NFTBookListingInfo) }));
+  return listHandpickedNFTBookInfo(tagId, { offset, limit });
 }
 
 export async function upsertNFTBookCMSTag(
