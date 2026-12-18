@@ -95,10 +95,9 @@ import publisher from '../../../util/gcloudPub';
 import { sendNFTBookListingEmail } from '../../../util/ses';
 import { sendNFTBookNewListingSlackNotification } from '../../../util/slack';
 import {
-  API_HOSTNAME, ARWEAVE_GATEWAY, BOOK_PENDING_REVIEW_ERROR, ONE_DAY_IN_S, ONE_HOUR_IN_S,
+  BOOK_PENDING_REVIEW_ERROR, ONE_DAY_IN_S, ONE_HOUR_IN_S,
   PUBSUB_TOPIC_MISC, MAX_PNG_FILE_SIZE,
 } from '../../../constant';
-import { getArweaveTxAccessToken } from '../../../util/api/arweave/tx';
 import { createAirtablePublicationRecord, queryAirtableForPublication } from '../../../util/airtable';
 import { getStripeClient } from '../../../util/stripe';
 import {
@@ -117,6 +116,7 @@ import {
   getStripeCurrencyOptionsFromNFTBookPrice,
 } from '../../../util/pricing';
 import { cacheBookFilesFromNFTClassMetadata } from '../../../util/api/likernft/book/cache';
+import getListingNotificationFileUrl from '../../../util/api/likernft/book/notificationFileUrl';
 import { getMetaProductCatalogItems, formatMetaProductCatalogCSV } from '../../../util/api/likernft/book/metaCatalog';
 import { getStripeFeedItems, formatStripeFeedCSV } from '../../../util/api/likernft/book/stripeCatalog';
 import { normalizeClassIdParam } from '../../../middleware/likernft';
@@ -968,32 +968,7 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtAuth('write:nftbook'), 
     const { potentialAction, contentFingerprints } = metadata as any;
     const targets = potentialAction?.target || [];
     const fileRecords = (await Promise.all(targets.map(async (t) => {
-      const originalUrl = t.url || '';
-      let url = originalUrl;
-      if (originalUrl) {
-        try {
-          const parsed = new URL(originalUrl);
-          if (
-            parsed.protocol === 'https:'
-            && parsed.hostname === API_HOSTNAME
-            && parsed.pathname.startsWith('/arweave/v2/link/')
-          ) {
-            const txHash = parsed.pathname.split('/arweave/v2/link/')[1];
-            if (txHash) {
-              const docAccessToken = await getArweaveTxAccessToken(txHash);
-              if (docAccessToken) {
-                parsed.searchParams.set('token', docAccessToken);
-                url = parsed.toString();
-              }
-            }
-          }
-        } catch {
-          // non-URL value, fall through
-        }
-      }
-      if (url.startsWith('ar://')) {
-        url = url.replace('ar://', `${ARWEAVE_GATEWAY}/`);
-      }
+      const url = await getListingNotificationFileUrl(t.url || '');
       return {
         url,
         name: t.name,
