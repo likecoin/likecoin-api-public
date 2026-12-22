@@ -16,10 +16,16 @@ export function getStripeClient(): Stripe {
 // while the transfers capability can still be under review.
 const STRIPE_TRANSFER_CAPABILITIES = ['transfers', 'crypto_transfers', 'legacy_payments'];
 
-export function checkIsStripeConnectAccountReady(account: Stripe.Account): boolean {
+export function getStripeTransferCapabilities(
+  account: Stripe.Account,
+): { name: string; status?: string }[] {
   // `crypto_transfers` is absent from the SDK typings, so read the map untyped.
   const capabilities = (account.capabilities || {}) as Record<string, string | undefined>;
-  return STRIPE_TRANSFER_CAPABILITIES.some((c) => capabilities[c] === 'active');
+  return STRIPE_TRANSFER_CAPABILITIES.map((name) => ({ name, status: capabilities[name] }));
+}
+
+export function checkIsStripeConnectAccountReady(account: Stripe.Account): boolean {
+  return getStripeTransferCapabilities(account).some(({ status }) => status === 'active');
 }
 
 export function calculateStripeFee(inputAmount: number, currency = 'usd'): number {
