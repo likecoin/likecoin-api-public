@@ -458,6 +458,18 @@ export const BookGenreCountQuerySchema = z.object({
   library: z.literal('1').optional(),
 });
 export type BookGenreCountQuery = z.infer<typeof BookGenreCountQuerySchema>;
+export const BookYearListQuerySchema = BookListPaginationQuerySchema
+  .omit({ before: true, key: true })
+  .extend({
+    year: z.string().regex(/^\d{4}$/, 'INVALID_YEAR'),
+    // `<datePublished>_<classId>`, taken from the previous page's `nextKey`.
+    key: z.string().regex(/_[a-zA-Z0-9]+$/).optional(),
+  })
+  .refine(
+    ({ key, year }) => !key || key.startsWith(year),
+    { message: 'KEY_YEAR_MISMATCH', path: ['key'] },
+  );
+export type BookYearListQuery = z.infer<typeof BookYearListQuerySchema>;
 
 export const ClassIdResponseSchema = z.object({
   classId: z.string(),
@@ -744,6 +756,7 @@ export const BookBestsellingListResponseSchema = BookPopularListResponseSchema;
 export const BookGenreCountResponseSchema = z.object({
   counts: z.record(z.string(), z.number().int().min(0)),
 });
+export const BookYearListResponseSchema = BookPopularListResponseSchema;
 
 export const BookListModeratedResponseSchema = z.object({
   list: z.array(z.object({
