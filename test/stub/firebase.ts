@@ -408,8 +408,11 @@ export const likePlusGiftCartCollection = createCollection([]) as
 export const likerIdHandleCollection = createCollection(likerIdHandleData) as
   CollectionReference<LikerIdHandleData>;
 
+// Firestore serialises conflicting transactions, so the stub runs them one at a time.
+let lastTransaction: Promise<unknown> = Promise.resolve();
+
 function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise<any> {
-  return updateFunc({
+  const run = lastTransaction.then(() => updateFunc({
     get: (ref: any) => ref.get(),
     create: (ref: any, data: any) => ref.create(data),
     // Real Transaction.set writes over an existing doc (and honours merge);
@@ -417,7 +420,9 @@ function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise
     set: (ref: any, data: any, config = {}) => ref.set(data, config),
     update: (ref: any, data: any) => ref.update(data),
     delete: (ref: any) => ref.delete(),
-  });
+  }));
+  lastTransaction = run.catch(() => undefined);
+  return run;
 }
 
 function createDb(): Firestore {
