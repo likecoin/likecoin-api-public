@@ -79,7 +79,27 @@ const IS_LISTING_NOTIFICATION_ENABLED = !!(
   PUBLISHING_SLACK_BOT_TOKEN && NFT_BOOK_LISTING_NOTIFICATION_CHANNEL_ID
 );
 
-// chat.postMessage answers HTTP 200 even on failure, so check `ok` and throw.
+// Slack answers HTTP 200 even on failure, so check `ok` and throw.
+async function callSlackBotAPI(
+  method: string,
+  body: Record<string, unknown> | URLSearchParams,
+  timeout: number,
+) {
+  let data;
+  try {
+    ({ data } = await axios.post(`https://slack.com/api/${method}`, body, {
+      headers: { Authorization: `Bearer ${PUBLISHING_SLACK_BOT_TOKEN}` },
+      timeout,
+    }));
+  } catch (err) {
+    // Axios errors carry the request config, so rethrow without the token header
+    const { code, response } = err as { code?: string; response?: { status?: number } };
+    throw new Error(`Slack ${method} request failed: ${response?.status || code || 'unknown'}`);
+  }
+  if (!data?.ok) throw new Error(`Slack ${method} failed: ${data?.error}`);
+  return data;
+}
+
 // Callers await this before replying to slash commands, which Slack cuts off at 3s.
 async function postSlackBotMessage({
   channel,
@@ -92,25 +112,14 @@ async function postSlackBotMessage({
   blocks?: unknown[];
   threadTs?: string;
 }): Promise<string> {
-  let data;
-  try {
-    ({ data } = await axios.post('https://slack.com/api/chat.postMessage', {
-      channel,
-      text,
-      blocks,
-      thread_ts: threadTs,
-      unfurl_links: false,
-      unfurl_media: false,
-    }, {
-      headers: { Authorization: `Bearer ${PUBLISHING_SLACK_BOT_TOKEN}` },
-      timeout: 2500,
-    }));
-  } catch (err) {
-    // Axios errors carry the request config, so rethrow without the token header
-    const { code, response } = err as { code?: string; response?: { status?: number } };
-    throw new Error(`Slack chat.postMessage request failed: ${response?.status || code || 'unknown'}`);
-  }
-  if (!data?.ok) throw new Error(`Slack chat.postMessage failed: ${data?.error}`);
+  const data = await callSlackBotAPI('chat.postMessage', {
+    channel,
+    text,
+    blocks,
+    thread_ts: threadTs,
+    unfurl_links: false,
+    unfurl_media: false,
+  }, 2500);
   return data.ts;
 }
 
