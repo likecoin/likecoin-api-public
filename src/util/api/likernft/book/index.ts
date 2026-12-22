@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import type { Query } from 'firebase-admin/firestore';
 import { ValidationError } from '../../../ValidationError';
 import {
+  FieldPath,
   FieldValue,
   Timestamp,
   db,
@@ -944,6 +945,44 @@ export async function listFilteredNFTBookInfo({
     const docData = doc.data();
     return { id: doc.id, ...docData };
   });
+}
+
+// Books whose stored `datePublished` falls in the year, latest first.
+// `library` needs a composite index: (isPlusReadingEnabled asc, datePublished desc).
+// Dates are author-entered text that may be a bare `YYYY` or carry a time,
+// so the year is matched as a string prefix.
+export async function listNFTBookInfoByYear({
+  year,
+  isPlusReadingEnabled,
+  limit,
+  key,
+}: {
+  year: string;
+  isPlusReadingEnabled?: boolean;
+  limit: number;
+  key?: string;
+}): Promise<{ list: (NFTBookListingInfo & { id: string })[]; nextKey: string | null }> {
+  let snapshot = likeNFTBookCollection
+    .where('datePublished', '>=', year)
+    .where('datePublished', '<', `${year}\uf8ff`);
+  if (isPlusReadingEnabled !== undefined) {
+    snapshot = snapshot.where('isPlusReadingEnabled', '==', isPlusReadingEnabled);
+  }
+  // Many books share a date, so the class id breaks ties and is part of the cursor.
+  snapshot = snapshot
+    .orderBy('datePublished', 'desc')
+    .orderBy(FieldPath.documentId(), 'desc');
+  if (key) {
+    const separatorIndex = key.lastIndexOf('_');
+    snapshot = snapshot.startAfter(key.slice(0, separatorIndex), key.slice(separatorIndex + 1));
+  }
+  const { docs } = await snapshot.limit(limit).get();
+  const list = docs.map((doc) => ({ ...doc.data(), id: doc.id }));
+  const lastBookInfo = list[list.length - 1];
+  return {
+    list,
+    nextKey: list.length < limit ? null : `${lastBookInfo.datePublished}_${lastBookInfo.id}`,
+  };
 }
 
 // Match a listing by ISBN without scanning the collection. Stored values keep

@@ -10,6 +10,7 @@ import {
   listLatestNFTBookInfo,
   listFilteredNFTBookInfo,
   listNFTBookInfoByISBN,
+  listNFTBookInfoByYear,
   listPopularNFTBookInfo,
   listNftBookInfoByModeratorWallet,
   newNftBookInfo,
@@ -61,6 +62,9 @@ import {
   BookBestsellingListQuerySchema,
   type BookBestsellingListQuery,
   BookBestsellingListResponseSchema,
+  BookYearListQuerySchema,
+  type BookYearListQuery,
+  BookYearListResponseSchema,
   BookListModeratedQuerySchema,
   type BookListModeratedQuery,
   BookListModeratedResponseSchema,
@@ -335,6 +339,37 @@ function createDerivedListHandler(filter: 'free' | 'drm-free') {
 
 router.get('/list/free', jwtOptionalAuth('read:nftbook'), validateQuery(BookListPaginationQuerySchema), createDerivedListHandler('free'));
 router.get('/list/drm-free', jwtOptionalAuth('read:nftbook'), validateQuery(BookListPaginationQuerySchema), createDerivedListHandler('drm-free'));
+
+router.get('/list/year', jwtOptionalAuth('read:nftbook'), validateQuery(BookYearListQuerySchema), async (req: QueryRequest<BookYearListQuery>, res, next) => {
+  try {
+    const {
+      year,
+      library,
+      limit,
+      key,
+      productType,
+    } = req.query;
+    const { list: bookInfos, nextKey } = await listNFTBookInfoByYear({
+      year,
+      isPlusReadingEnabled: library === '1' || undefined,
+      limit,
+      key,
+    });
+    // Migration copies the date onto the Base listing, so drop the old one it leaves behind.
+    const currentBookInfos = bookInfos.filter(
+      ({ id, evmClassId }) => !evmClassId || evmClassId === id,
+    );
+    const list = toVisibleListingInfos(currentBookInfos, req, productType);
+    if (req.user) {
+      res.set('Cache-Control', 'no-store');
+    } else {
+      res.set('Cache-Control', `public, max-age=60, s-maxage=60, stale-while-revalidate=${ONE_DAY_IN_S}, stale-if-error=${ONE_DAY_IN_S}`);
+    }
+    sendValidatedJSON(res, BookYearListResponseSchema, { list, nextKey });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Books ranked by lifetime reading + TTS time; `library=1` scopes it to Plus-reading titles
 // and `filter=free` to free ones, which is how the library serves its free tab.

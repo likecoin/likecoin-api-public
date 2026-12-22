@@ -34,6 +34,9 @@ export const FIELD_VALUE_DELETE = Symbol('__FIELD_VALUE_DELETE__');
 // Mock firebase-admin types
 const admin = {
   firestore: {
+    FieldPath: {
+      documentId: () => '__name__',
+    },
     FieldValue: {
       serverTimestamp: () => makeTimestampStub(new Date()),
       increment: (n: number) => n,
@@ -56,7 +59,9 @@ const admin = {
 };
 
 export { admin };
-export const { FieldValue, Timestamp, Filter } = admin.firestore;
+export const {
+  FieldPath, FieldValue, Timestamp, Filter,
+} = admin.firestore;
 
 interface StubData {
   id: string;
