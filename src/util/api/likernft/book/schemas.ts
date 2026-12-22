@@ -433,6 +433,19 @@ export const BookCMSTagListQuerySchema = z.object({
 });
 export type BookCMSTagListQuery = z.infer<typeof BookCMSTagListQuerySchema>;
 
+export const BookYearListQuerySchema = BookListPaginationQuerySchema
+  .omit({ before: true, key: true })
+  .extend({
+    year: z.string().regex(/^\d{4}$/, 'INVALID_YEAR'),
+    // `<datePublished>_<classId>`, taken from the previous page's `nextKey`.
+    key: z.string().regex(/_[a-zA-Z0-9]+$/).optional(),
+  })
+  .refine(
+    ({ key, year }) => !key || key.startsWith(year),
+    { message: 'KEY_YEAR_MISMATCH', path: ['key'] },
+  );
+export type BookYearListQuery = z.infer<typeof BookYearListQuerySchema>;
+
 export const ClassIdResponseSchema = z.object({
   classId: z.string(),
 });
@@ -714,6 +727,8 @@ export const BookPopularListResponseSchema = BookListResponseSchema.extend({
 });
 
 export const BookBestsellingListResponseSchema = BookPopularListResponseSchema;
+
+export const BookYearListResponseSchema = BookPopularListResponseSchema;
 
 export const BookListModeratedResponseSchema = z.object({
   list: z.array(z.object({
