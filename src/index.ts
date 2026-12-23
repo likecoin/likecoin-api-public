@@ -27,6 +27,9 @@ i18n.configure({
 
 app.use(cors({ origin: true, credentials: true }));
 app.use(cookieParser());
+// A full batch of 450 CJK paragraphs is about 180KB, over the 100KB default;
+// once this parser has run, the global one below skips the request.
+app.use('/likernft/book/docx/structure', express.json({ limit: '512kb' }));
 app.use(express.json({
   verify: (req, _, buf) => {
     const r = req as Request & { rawBody?: Buffer };

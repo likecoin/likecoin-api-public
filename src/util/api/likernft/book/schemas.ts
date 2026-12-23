@@ -943,3 +943,21 @@ export const BookMetadataSuggestBodySchema = z.object({
 });
 
 export type BookMetadataSuggestBody = z.infer<typeof BookMetadataSuggestBodySchema>;
+
+// Each request is one batch of a manuscript; the frontend splits it and truncates the text.
+export const DocxStructureBodySchema = z.object({
+  paragraphs: z.array(z.object({
+    index: z.number().int().nonnegative(),
+    text: z.string().max(80),
+    styleName: z.string().max(100),
+    headingLevel: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+    fontSizePt: z.number().positive().nullable(),
+    bold: z.boolean(),
+    centered: z.boolean(),
+    pageBreakBefore: z.boolean(),
+    inTable: z.boolean(),
+    hasImage: z.boolean(),
+  })).min(1).max(450),
+});
+
+export type DocxStructureBody = z.infer<typeof DocxStructureBodySchema>;

@@ -1,0 +1,81 @@
+import { db, likeNFTBookUserCollection, FieldValue } from '../../firebase';
+import { ValidationError } from '../../ValidationError';
+import { TOOL_DAILY_LIMITS } from '../../../../config/config';
+
+// The deployed config.js overrides the repo one,
+// so a newly added key reads as undefined in prod until ops adds it.
+const DEFAULT_TOOL_DAILY_LIMITS = { docxParagraphs: 30000 };
+
+export type ToolName = keyof typeof DEFAULT_TOOL_DAILY_LIMITS;
+
+function getTodayUTC(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function checkAndReserveToolQuota(
+  wallet: string,
+  tool: ToolName,
+  amount: number,
+): Promise<void> {
+  const today = getTodayUTC();
+  const docRef = likeNFTBookUserCollection.doc(wallet);
+  await db.runTransaction(async (t) => {
+    const doc = await t.get(docRef);
+    const data = doc.data();
+    const usage = data?.toolUsageDate === today ? { ...data.toolUsage } : {};
+    const used = (usage[tool] || 0) + amount;
+    const limit = TOOL_DAILY_LIMITS?.[tool] ?? DEFAULT_TOOL_DAILY_LIMITS[tool];
+    if (data?.isUnlimitedToolUsage !== true && used > limit) {
+      throw new ValidationError('DAILY_QUOTA_EXCEEDED', 403);
+    }
+    const fields = {
+      toolUsage: { ...usage, [tool]: used },
+      toolUsageDate: today,
+      lastUpdateTimestamp: FieldValue.serverTimestamp(),
+    };
+    // set() with merge deep-merges maps,
+    // which would keep another tool's count from a previous day.
+    if (doc.exists) {
+      t.update(docRef, fields);
+    } else {
+      t.set(docRef, fields);
+    }
+  });
+}
+
+async function rollbackToolQuota(wallet: string, tool: ToolName, amount: number): Promise<void> {
+  const today = getTodayUTC();
+  const docRef = likeNFTBookUserCollection.doc(wallet);
+  await db.runTransaction(async (t) => {
+    const doc = await t.get(docRef);
+    const data = doc.data();
+    // Past midnight the reservation belongs to a day that has already reset.
+    if (data?.toolUsageDate !== today) return;
+    t.update(docRef, {
+      [`toolUsage.${tool}`]: Math.max(0, (data.toolUsage?.[tool] || 0) - amount),
+      lastUpdateTimestamp: FieldValue.serverTimestamp(),
+    });
+  });
+}
+
+// Reserve `amount` of the wallet's daily tool usage, run fn,
+// and roll the reservation back (best-effort) when fn throws.
+export async function withReservedToolQuota<T>(
+  wallet: string,
+  tool: ToolName,
+  amount: number,
+  fn: () => Promise<T>,
+): Promise<T> {
+  await checkAndReserveToolQuota(wallet, tool, amount);
+  try {
+    return await fn();
+  } catch (err) {
+    await rollbackToolQuota(wallet, tool, amount).catch((e) => {
+      // eslint-disable-next-line no-console
+      console.error('Failed to rollback tool quota', e);
+    });
+    throw err;
+  }
+}
+
+export default withReservedToolQuota;

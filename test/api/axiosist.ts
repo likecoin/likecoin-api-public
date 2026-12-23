@@ -16,6 +16,8 @@ i18n.configure({
 
 const app = express();
 app.use(cookieParser());
+// Mirrors the route-specific body limit in src/index.ts.
+app.use('/api/likernft/book/docx/structure', express.json({ limit: '512kb' }));
 app.use(express.json());
 app.use(normalizeBody);
 app.use(i18n.init);
