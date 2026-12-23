@@ -9,7 +9,10 @@ import { ValidationError } from '../../src/util/ValidationError';
 
 const { suggestDocxStructure } = vi.hoisted(() => ({ suggestDocxStructure: vi.fn() }));
 
-vi.mock('../../src/util/api/likernft/book/docxStructure', () => ({ suggestDocxStructure }));
+vi.mock('../../src/util/api/likernft/book/docxStructure', () => ({
+  suggestDocxStructure,
+  getDocxStructureModel: () => 'docx-model',
+}));
 
 const WALLET = testingWallet3;
 const URL = '/api/likernft/book/docx/structure';
@@ -173,10 +176,10 @@ describe('POST /likernft/book/docx/structure', () => {
     log.mockRestore();
     expect(lines).toEqual([
       expect.objectContaining({
-        wallet: WALLET, paragraphs: 3, durationMs: expect.any(Number), status: 502, cause: 'SyntaxError',
+        wallet: WALLET, model: 'docx-model', paragraphs: 3, durationMs: expect.any(Number), status: 502, cause: 'SyntaxError',
       }),
       expect.objectContaining({
-        wallet: WALLET, paragraphs: 2, durationMs: expect.any(Number), status: 200, labels: 1,
+        wallet: WALLET, model: 'docx-model', paragraphs: 2, durationMs: expect.any(Number), status: 200, labels: 1,
       }),
     ]);
     const logged = JSON.stringify(lines);

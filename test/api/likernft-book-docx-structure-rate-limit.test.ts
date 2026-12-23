@@ -22,6 +22,7 @@ vi.mock('../../src/middleware/jwt', () => ({
 
 vi.mock('../../src/util/api/likernft/book/docxStructure', () => ({
   suggestDocxStructure: vi.fn(async () => ({ labels: [] })),
+  getDocxStructureModel: () => 'docx-model',
 }));
 
 const app = express();

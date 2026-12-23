@@ -29,6 +29,12 @@ function toVertexSchema(
   };
 }
 
+export function getDocxStructureModel(): string {
+  // The deployed config.js overrides the repo one,
+  // so a newly added key reads as undefined in prod until ops adds it.
+  return NFT_BOOK_DOCX_STRUCTURE_MODEL || VERTEX_AI_GEMINI_MODEL || 'gemini-2.5-flash-lite';
+}
+
 export async function suggestDocxStructure(
   paragraphs: DocxParagraphInput[],
 ): Promise<{ labels: Required<StructureLabel>[] }> {
@@ -41,13 +47,8 @@ export async function suggestDocxStructure(
       // eslint-disable-next-line import/no-unresolved
       import('@likecoin/docx-to-epub/rules'),
     ]);
-    // The deployed config.js overrides the repo one,
-    // so a newly added key reads as undefined in prod until ops adds it.
-    const model = NFT_BOOK_DOCX_STRUCTURE_MODEL
-      || VERTEX_AI_GEMINI_MODEL || 'gemini-2.5-flash-lite';
-
     const { text } = await client.models.generateContent({
-      model,
+      model: getDocxStructureModel(),
       contents: rules.toPromptLines(paragraphs.map((p) => ({ ...p, styleId: '' }))),
       config: {
         systemInstruction: rules.STRUCTURE_PROMPT,

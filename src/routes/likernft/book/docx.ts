@@ -6,7 +6,10 @@ import { jwtAuth } from '../../../middleware/jwt';
 import { validateBody } from '../../../middleware/validate';
 import { DocxStructureBodySchema } from '../../../util/api/likernft/book/schemas';
 import type { DocxStructureBody } from '../../../util/api/likernft/book/schemas';
-import { suggestDocxStructure } from '../../../util/api/likernft/book/docxStructure';
+import {
+  getDocxStructureModel,
+  suggestDocxStructure,
+} from '../../../util/api/likernft/book/docxStructure';
 import { withReservedToolQuota } from '../../../util/api/tools/quota';
 
 const router = Router();
@@ -33,6 +36,7 @@ router.post(
       console.log(JSON.stringify({
         event: 'docx_structure',
         wallet,
+        model: getDocxStructureModel(),
         paragraphs: paragraphs.length,
         durationMs: Date.now() - startTime,
         ...outcome,
