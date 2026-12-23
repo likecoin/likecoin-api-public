@@ -349,6 +349,9 @@ export interface NFTBookUserData {
   sponsoredUploadETH?: string;
   lastSponsoredUploadDate?: string;
   isUnlimitedSponsoredUpload?: boolean;
+  toolUsage?: Record<string, number>;
+  toolUsageDate?: string;
+  isUnlimitedToolUsage?: boolean;
   affiliateConfig?: AffiliateConfig;
   /** When true, Plus members arriving via this user's `from=@likerId`
    *  channel still receive the 20% Plus discount; the 30% channel share

@@ -23,6 +23,7 @@ export const WALLET_AUTHORIZE_PERMISSIONS = [
   'write:preferences',
   'read:profile',
   'write:profile',
+  'write:tools',
 ];
 
 export default PERMISSION_GROUPS;
