@@ -46,9 +46,11 @@ const seedUser = (data: Record<string, unknown>) => likeNFTBookUserCollection
 const getUser = async () => (await likeNFTBookUserCollection.doc(WALLET).get()).data() as any;
 
 describe('POST /likernft/book/docx/structure', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     suggestDocxStructure.mockReset();
     suggestDocxStructure.mockResolvedValue(LABELS);
+    const doc = await likeNFTBookUserCollection.doc(WALLET).get();
+    if (doc.exists) await doc.ref.delete();
   });
 
   it('requires a token', async () => {
