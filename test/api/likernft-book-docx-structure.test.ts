@@ -116,6 +116,32 @@ describe('POST /likernft/book/docx/structure', () => {
     expect((await getUser()).toolUsage).toEqual({ docxParagraphs: expectedUsage });
   });
 
+  it('leaves the next UTC day alone when a failure rolls back after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-23T23:59:59Z'));
+      suggestDocxStructure.mockImplementationOnce(async () => {
+        vi.setSystemTime(new Date('2026-12-24T00:00:01Z'));
+        // Another request after midnight has reset the day's usage.
+        await likeNFTBookUserCollection.doc(WALLET).update({
+          toolUsage: { docxParagraphs: 50 },
+          toolUsageDate: '2026-12-24',
+        } as any);
+        throw new ToolFailureError('DOCX_STRUCTURE_FAILED', 502, new Error('model'), false);
+      });
+
+      const res = await post({ paragraphs: paragraphs(200) });
+
+      expect(res.status).toBe(502);
+      expect(await getUser()).toMatchObject({
+        toolUsage: { docxParagraphs: 50 },
+        toolUsageDate: '2026-12-24',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('allows a request that reaches the daily limit exactly', async () => {
     await seedUser({ toolUsage: { docxParagraphs: 29800 }, toolUsageDate: today() });
 
