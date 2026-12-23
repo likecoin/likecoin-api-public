@@ -2,7 +2,7 @@ import type { Schema, Type as SchemaType } from '@google/genai' with { 'resoluti
 import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub/rules' with { 'resolution-mode': 'import' };
 
 import { getVertexGenAIClient } from '../../../vertexAI';
-import { ValidationError } from '../../../ValidationError';
+import { ToolFailureError } from '../../tools/quota';
 import {
   NFT_BOOK_DOCX_STRUCTURE_MODEL,
   VERTEX_AI_GEMINI_MODEL,
@@ -73,12 +73,6 @@ export async function suggestDocxStructure(
   } catch (cause) {
     // The caller logs the cause's class, never its message,
     // since a SyntaxError message quotes the model reply.
-    // A reply that arrived was paid for, so it stays charged even when unusable.
-    throw Object.assign(
-      new ValidationError('DOCX_STRUCTURE_FAILED', 502),
-      { cause, keepQuotaCharged: hasReply },
-    );
+    throw new ToolFailureError('DOCX_STRUCTURE_FAILED', 502, cause, hasReply);
   }
 }
-
-export default suggestDocxStructure;

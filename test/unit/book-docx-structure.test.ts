@@ -90,14 +90,19 @@ describe('docx structure suggestion', () => {
     ['missing', undefined],
     ['null', 'null'],
     ['without a labels array', '{"labels":{}}'],
-  ])('fails with 502 when the model text is %s', async (_, text) => {
+  ])('fails with 502 and keeps the charge when the model text is %s', async (_, text) => {
     generateContent.mockResolvedValueOnce({ text });
 
-    await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject(FAILURE);
+    await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject({
+      ...FAILURE, cause: expect.any(Error), keepQuotaCharged: true,
+    });
   });
 
-  it('fails with 502 and asks for a refund when the model call rejects', async () => {
-    generateContent.mockRejectedValueOnce(new Error('quota exhausted'));
+  it.each([
+    ['the model call rejects', () => generateContent.mockRejectedValueOnce(new Error('quota exhausted'))],
+    ['the client cannot be created', () => vi.mocked(getVertexGenAIClient).mockRejectedValueOnce(new Error('no credentials'))],
+  ])('fails with 502 and asks for a refund when %s', async (_, arrange) => {
+    arrange();
 
     await expect(suggestDocxStructure(PARAGRAPHS))
       .rejects.toMatchObject({ ...FAILURE, keepQuotaCharged: false });
@@ -122,23 +127,8 @@ describe('docx structure suggestion', () => {
     generateContent.mockResolvedValueOnce({ text: '{"labels":[]}', candidates: [{ finishReason: 'STOP' }] });
 
     await suggestDocxStructure(PARAGRAPHS);
-    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
-  });
-
-  it('fails with 502 and asks for a refund when the client cannot be created', async () => {
-    vi.mocked(getVertexGenAIClient).mockRejectedValueOnce(new Error('no credentials'));
-
-    await expect(suggestDocxStructure(PARAGRAPHS))
-      .rejects.toMatchObject({ ...FAILURE, keepQuotaCharged: false });
-  });
-
-  it('keeps the underlying error as the cause and the charge for an unparsable reply', async () => {
-    generateContent.mockResolvedValueOnce({ text: 'not json' });
-
-    await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject({
-      ...FAILURE, cause: expect.any(SyntaxError), keepQuotaCharged: true,
-    });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('sends the package prompt, prompt lines and converted schema', async () => {

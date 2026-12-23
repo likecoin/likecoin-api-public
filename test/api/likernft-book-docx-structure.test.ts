@@ -5,7 +5,7 @@ import axiosist from './axiosist';
 import { jwtSign } from './jwt';
 import { testingWallet3 } from './data';
 import { likeNFTBookUserCollection } from '../../src/util/firebase';
-import { ValidationError } from '../../src/util/ValidationError';
+import { ToolFailureError } from '../../src/util/api/tools/quota';
 
 const { suggestDocxStructure } = vi.hoisted(() => ({ suggestDocxStructure: vi.fn() }));
 
@@ -100,32 +100,20 @@ describe('POST /likernft/book/docx/structure', () => {
     expect(suggestDocxStructure).toHaveBeenCalledTimes(1);
   });
 
-  it('returns 502 and keeps the charge when a reply arrived', async () => {
+  it.each([
+    ['keeps the charge when a reply arrived', true, 300],
+    ['refunds the reservation when no reply arrived', false, 100],
+  ])('returns 502 and %s', async (_, keepQuotaCharged, expectedUsage) => {
     await seedUser({ toolUsage: { docxParagraphs: 100 }, toolUsageDate: today() });
-    suggestDocxStructure.mockRejectedValueOnce(Object.assign(
-      new ValidationError('DOCX_STRUCTURE_FAILED', 502),
-      { keepQuotaCharged: true },
-    ));
+    suggestDocxStructure.mockRejectedValueOnce(
+      new ToolFailureError('DOCX_STRUCTURE_FAILED', 502, new Error('model'), keepQuotaCharged),
+    );
 
     const res = await post({ paragraphs: paragraphs(200) });
 
     expect(res.status).toBe(502);
     expect(res.data).toBe('DOCX_STRUCTURE_FAILED');
-    expect((await getUser()).toolUsage).toEqual({ docxParagraphs: 300 });
-  });
-
-  it('returns 502 and refunds the reservation when no reply arrived', async () => {
-    await seedUser({ toolUsage: { docxParagraphs: 100 }, toolUsageDate: today() });
-    suggestDocxStructure.mockRejectedValueOnce(Object.assign(
-      new ValidationError('DOCX_STRUCTURE_FAILED', 502),
-      { keepQuotaCharged: false },
-    ));
-
-    const res = await post({ paragraphs: paragraphs(200) });
-
-    expect(res.status).toBe(502);
-    expect(res.data).toBe('DOCX_STRUCTURE_FAILED');
-    expect((await getUser()).toolUsage).toEqual({ docxParagraphs: 100 });
+    expect((await getUser()).toolUsage).toEqual({ docxParagraphs: expectedUsage });
   });
 
   it('allows a request that reaches the daily limit exactly', async () => {
@@ -191,10 +179,7 @@ describe('POST /likernft/book/docx/structure', () => {
 
   it('logs the outcome without paragraph text or error messages', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const failure = Object.assign(
-      new ValidationError('DOCX_STRUCTURE_FAILED', 502),
-      { cause: new SyntaxError('Unexpected token in 模型回覆') },
-    );
+    const failure = new ToolFailureError('DOCX_STRUCTURE_FAILED', 502, new SyntaxError('Unexpected token in 模型回覆'), true);
     suggestDocxStructure.mockRejectedValueOnce(failure);
 
     await post({ paragraphs: paragraphs(3, '秘密段落') });

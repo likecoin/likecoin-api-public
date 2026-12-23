@@ -1,6 +1,7 @@
 import { db, likeNFTBookUserCollection, FieldValue } from '../../firebase';
 import { ValidationError } from '../../ValidationError';
 import { TOOL_DAILY_LIMITS } from '../../../../config/config';
+import { getTodayUTC } from '../arweave/quota';
 
 // The deployed config.js overrides the repo one,
 // so a newly added key reads as undefined in prod until ops adds it.
@@ -8,8 +9,17 @@ const DEFAULT_TOOL_DAILY_LIMITS = { docxParagraphs: 30000 };
 
 export type ToolName = keyof typeof DEFAULT_TOOL_DAILY_LIMITS;
 
-function getTodayUTC(): string {
-  return new Date().toISOString().slice(0, 10);
+// A reply that arrived was paid for, so the work sets keepQuotaCharged even when it is unusable.
+export class ToolFailureError extends ValidationError {
+  cause: unknown;
+
+  keepQuotaCharged: boolean;
+
+  constructor(message: string, status: number, cause: unknown, keepQuotaCharged: boolean) {
+    super(message, status);
+    this.cause = cause;
+    this.keepQuotaCharged = keepQuotaCharged;
+  }
 }
 
 async function checkAndReserveToolQuota(
@@ -59,7 +69,6 @@ async function rollbackToolQuota(wallet: string, tool: ToolName, amount: number)
 }
 
 // The rollback is best-effort: a failed one only overcharges the wallet.
-// fn throws an error with `keepQuotaCharged: true` when the work was paid for but unusable.
 export async function withReservedToolQuota<T>(
   wallet: string,
   tool: ToolName,
@@ -70,7 +79,7 @@ export async function withReservedToolQuota<T>(
   try {
     return await fn();
   } catch (err) {
-    if ((err as { keepQuotaCharged?: boolean }).keepQuotaCharged) throw err;
+    if (err instanceof ToolFailureError && err.keepQuotaCharged) throw err;
     await rollbackToolQuota(wallet, tool, amount).catch((e) => {
       // eslint-disable-next-line no-console
       console.error('Failed to rollback tool quota', e);
@@ -78,5 +87,3 @@ export async function withReservedToolQuota<T>(
     throw err;
   }
 }
-
-export default withReservedToolQuota;
