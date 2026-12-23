@@ -32,21 +32,20 @@ function toVertexSchema(
 export async function suggestDocxStructure(
   paragraphs: DocxParagraphInput[],
 ): Promise<{ labels: Required<StructureLabel>[] }> {
-  // Both packages are ESM-only to tsc, so they must come via dynamic import.
-  const [client, { Type }, rules] = await Promise.all([
-    getVertexGenAIClient(),
-    import('@google/genai'),
-    // The resolver ignores package `exports`, which is the only way to this subpath.
-    // eslint-disable-next-line import/no-unresolved
-    import('@likecoin/docx-to-epub/rules'),
-  ]);
-  // The deployed config.js overrides the repo one,
-  // so a newly added key reads as undefined in prod until ops adds it.
-  const model = NFT_BOOK_DOCX_STRUCTURE_MODEL
-    || VERTEX_AI_GEMINI_MODEL || 'gemini-2.5-flash-lite';
-
-  let parsed: any;
   try {
+    // Both packages are ESM-only to tsc, so they must come via dynamic import.
+    const [client, { Type }, rules] = await Promise.all([
+      getVertexGenAIClient(),
+      import('@google/genai'),
+      // The resolver ignores package `exports`, which is the only way to this subpath.
+      // eslint-disable-next-line import/no-unresolved
+      import('@likecoin/docx-to-epub/rules'),
+    ]);
+    // The deployed config.js overrides the repo one,
+    // so a newly added key reads as undefined in prod until ops adds it.
+    const model = NFT_BOOK_DOCX_STRUCTURE_MODEL
+      || VERTEX_AI_GEMINI_MODEL || 'gemini-2.5-flash-lite';
+
     const { text } = await client.models.generateContent({
       model,
       contents: rules.toPromptLines(paragraphs.map((p) => ({ ...p, styleId: '' }))),
@@ -57,17 +56,17 @@ export async function suggestDocxStructure(
         responseSchema: toVertexSchema(rules.STRUCTURE_RESPONSE_SCHEMA, Type),
       },
     });
-    parsed = JSON.parse(text || '');
-  } catch {
-    parsed = null;
+    const parsed = JSON.parse(text || '');
+    // parseStructureResponse returns [] for a bad reply,
+    // which would pass off a failure as a manuscript without headings.
+    if (!Array.isArray(parsed?.labels)) throw new TypeError('No labels array in model reply');
+    const labels = rules.parseStructureResponse(parsed, new Set(paragraphs.map((p) => p.index)));
+    return { labels: labels.map((label) => ({ ...label, reason: label.reason ?? '' })) };
+  } catch (cause) {
+    // The caller logs the cause's class, never its message,
+    // since a SyntaxError message quotes the model reply.
+    throw Object.assign(new ValidationError('DOCX_STRUCTURE_FAILED', 502), { cause });
   }
-  // parseStructureResponse returns [] for a bad reply,
-  // which would pass off a failure as a manuscript without headings.
-  if (!Array.isArray(parsed?.labels)) {
-    throw new ValidationError('DOCX_STRUCTURE_FAILED', 502);
-  }
-  const labels = rules.parseStructureResponse(parsed, new Set(paragraphs.map((p) => p.index)));
-  return { labels: labels.map((label) => ({ ...label, reason: label.reason ?? '' })) };
 }
 
 export default suggestDocxStructure;

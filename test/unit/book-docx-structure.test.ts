@@ -5,6 +5,7 @@ import {
 import { STRUCTURE_PROMPT } from '@likecoin/docx-to-epub/rules';
 import { suggestDocxStructure } from '../../src/util/api/likernft/book/docxStructure';
 import type { DocxParagraphInput } from '../../src/util/api/likernft/book/docxStructure';
+import { getVertexGenAIClient } from '../../src/util/vertexAI';
 
 const { generateContent, models } = vi.hoisted(() => ({
   generateContent: vi.fn(),
@@ -99,6 +100,19 @@ describe('docx structure suggestion', () => {
     generateContent.mockRejectedValueOnce(new Error('quota exhausted'));
 
     await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject(FAILURE);
+  });
+
+  it('fails with 502 when the client cannot be created', async () => {
+    vi.mocked(getVertexGenAIClient).mockRejectedValueOnce(new Error('no credentials'));
+
+    await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject(FAILURE);
+  });
+
+  it('keeps the underlying error as the cause', async () => {
+    generateContent.mockResolvedValueOnce({ text: 'not json' });
+
+    await expect(suggestDocxStructure(PARAGRAPHS))
+      .rejects.toMatchObject({ ...FAILURE, cause: expect.any(SyntaxError) });
   });
 
   it('sends the package prompt, prompt lines and converted schema', async () => {
