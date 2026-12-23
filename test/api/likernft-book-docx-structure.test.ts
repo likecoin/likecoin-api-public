@@ -89,6 +89,15 @@ describe('POST /likernft/book/docx/structure', () => {
     });
   });
 
+  it('accepts 80 characters outside the BMP and rejects 81', async () => {
+    const accepted = await post({ paragraphs: paragraphs(1, '𡃁'.repeat(80)) });
+    const rejected = await post({ paragraphs: paragraphs(1, '𡃁'.repeat(81)) });
+
+    expect(accepted.status).toBe(200);
+    expect(rejected.status).toBe(400);
+    expect(suggestDocxStructure).toHaveBeenCalledTimes(1);
+  });
+
   it('returns 502 and keeps the charge when a reply arrived', async () => {
     await seedUser({ toolUsage: { docxParagraphs: 100 }, toolUsageDate: today() });
     suggestDocxStructure.mockRejectedValueOnce(Object.assign(

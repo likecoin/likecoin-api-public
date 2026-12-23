@@ -948,7 +948,8 @@ export type BookMetadataSuggestBody = z.infer<typeof BookMetadataSuggestBodySche
 export const DocxStructureBodySchema = z.object({
   paragraphs: z.array(z.object({
     index: z.number().int().nonnegative(),
-    text: z.string().max(80),
+    // Counted in code points, as toPromptLines cuts, so a CJK Extension B character counts once.
+    text: z.string().max(160).refine((s) => Array.from(s).length <= 80, 'Too long'),
     styleName: z.string().max(100),
     headingLevel: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
     fontSizePt: z.number().positive().nullable(),
