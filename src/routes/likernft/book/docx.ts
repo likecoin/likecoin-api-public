@@ -12,6 +12,7 @@ import {
 } from '../../../util/api/likernft/book/docxStructure';
 import { withReservedToolQuota } from '../../../util/api/tools/quota';
 import { ValidationError } from '../../../util/ValidationError';
+import { isValidLikeAddress } from '../../../util/cosmos';
 
 const router = Router();
 
@@ -26,8 +27,17 @@ router.post(
   '/structure',
   jwtAuth('write:tools'),
   // Quota lives on the wallet; a login token with only a Liker ID would get a second one.
+  // A Like wallet must migrate first: a quota doc would make the EVM doc already exist,
+  // and migration skips copying commissions to an existing EVM doc.
   (req, _res, next) => {
-    next(req.user.wallet ? undefined : new ValidationError('WALLET_NOT_SET', 403));
+    const { wallet } = req.user;
+    if (!wallet) {
+      next(new ValidationError('WALLET_NOT_SET', 403));
+    } else if (isValidLikeAddress(wallet)) {
+      next(new ValidationError('LIKE_WALLET_NOT_SUPPORTED', 403));
+    } else {
+      next();
+    }
   },
   docxStructureLimiter,
   validateBody(DocxStructureBodySchema),

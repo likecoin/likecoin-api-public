@@ -3,7 +3,7 @@ import {
 } from 'vitest';
 import axiosist from './axiosist';
 import { jwtSign } from './jwt';
-import { testingWallet3 } from './data';
+import { testingLikeWallet1, testingWallet3 } from './data';
 import { likeNFTBookUserCollection } from '../../src/util/firebase';
 import { ToolFailureError } from '../../src/util/api/tools/quota';
 
@@ -151,6 +151,17 @@ describe('POST /likernft/book/docx/structure', () => {
     expect(res.data).toBe('WALLET_NOT_SET');
     expect(suggestDocxStructure).not.toHaveBeenCalled();
     expect((await likeNFTBookUserCollection.doc('docx-user-only').get()).exists).toBe(false);
+  });
+
+  it('rejects a Like wallet token before any work', async () => {
+    const token = jwtSign({ wallet: testingLikeWallet1, permissions: ['write:tools'] });
+
+    const res = await post({ paragraphs: paragraphs(1) }, token);
+
+    expect(res.status).toBe(403);
+    expect(res.data).toBe('LIKE_WALLET_NOT_SUPPORTED');
+    expect(suggestDocxStructure).not.toHaveBeenCalled();
+    expect((await likeNFTBookUserCollection.doc(testingLikeWallet1).get()).exists).toBe(false);
   });
 
   it('allows a request that reaches the daily limit exactly', async () => {
