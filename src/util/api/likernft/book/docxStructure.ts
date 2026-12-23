@@ -1,0 +1,73 @@
+import type { Schema, Type as SchemaType } from '@google/genai' with { 'resolution-mode': 'import' };
+import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub/rules' with { 'resolution-mode': 'import' };
+
+import { getVertexGenAIClient } from '../../../vertexAI';
+import { ValidationError } from '../../../ValidationError';
+import {
+  NFT_BOOK_DOCX_STRUCTURE_MODEL,
+  VERTEX_AI_GEMINI_MODEL,
+} from '../../../../../config/config';
+
+export type DocxParagraphInput = Omit<ParaInfo, 'styleId'>;
+
+// STRUCTURE_RESPONSE_SCHEMA is plain OpenAPI with lowercase type names,
+// while the SDK declares them as its `Type` enum.
+function toVertexSchema(
+  {
+    type, properties, items, ...rest
+  }: any,
+  Type: typeof SchemaType,
+): Schema {
+  return {
+    ...rest,
+    type: Type[type.toUpperCase() as keyof typeof SchemaType],
+    ...(properties && {
+      properties: Object.fromEntries(Object.entries(properties)
+        .map(([key, value]) => [key, toVertexSchema(value, Type)])),
+    }),
+    ...(items && { items: toVertexSchema(items, Type) }),
+  };
+}
+
+export async function suggestDocxStructure(
+  paragraphs: DocxParagraphInput[],
+): Promise<{ labels: Required<StructureLabel>[] }> {
+  // Both packages are ESM-only to tsc, so they must come via dynamic import.
+  const [client, { Type }, rules] = await Promise.all([
+    getVertexGenAIClient(),
+    import('@google/genai'),
+    // The resolver ignores package `exports`, which is the only way to this subpath.
+    // eslint-disable-next-line import/no-unresolved
+    import('@likecoin/docx-to-epub/rules'),
+  ]);
+  // The deployed config.js overrides the repo one,
+  // so a newly added key reads as undefined in prod until ops adds it.
+  const model = NFT_BOOK_DOCX_STRUCTURE_MODEL
+    || VERTEX_AI_GEMINI_MODEL || 'gemini-2.5-flash-lite';
+
+  let parsed: any;
+  try {
+    const { text } = await client.models.generateContent({
+      model,
+      contents: rules.toPromptLines(paragraphs.map((p) => ({ ...p, styleId: '' }))),
+      config: {
+        systemInstruction: rules.STRUCTURE_PROMPT,
+        maxOutputTokens: 8192,
+        responseMimeType: 'application/json',
+        responseSchema: toVertexSchema(rules.STRUCTURE_RESPONSE_SCHEMA, Type),
+      },
+    });
+    parsed = JSON.parse(text || '');
+  } catch {
+    parsed = null;
+  }
+  // parseStructureResponse returns [] for a bad reply,
+  // which would pass off a failure as a manuscript without headings.
+  if (!Array.isArray(parsed?.labels)) {
+    throw new ValidationError('DOCX_STRUCTURE_FAILED', 502);
+  }
+  const labels = rules.parseStructureResponse(parsed, new Set(paragraphs.map((p) => p.index)));
+  return { labels: labels.map((label) => ({ ...label, reason: label.reason ?? '' })) };
+}
+
+export default suggestDocxStructure;
