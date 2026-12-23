@@ -27,10 +27,12 @@ async function checkAndReserveToolQuota(
   tool: ToolName,
   amount: number,
 ): Promise<string> {
-  const today = getTodayUTC();
   const docRef = likeNFTBookUserCollection.doc(wallet);
-  await db.runTransaction(async (t) => {
+  return db.runTransaction(async (t) => {
     const doc = await t.get(docRef);
+    // Read after the snapshot on every attempt,
+    // so a retry past midnight cannot overwrite the new day's count with a stale date.
+    const today = getTodayUTC();
     const data = doc.data();
     const usage = data?.toolUsageDate === today ? { ...data.toolUsage } : {};
     const used = (usage[tool] || 0) + amount;
@@ -50,8 +52,8 @@ async function checkAndReserveToolQuota(
     } else {
       t.set(docRef, fields);
     }
+    return today;
   });
-  return today;
 }
 
 async function rollbackToolQuota(
