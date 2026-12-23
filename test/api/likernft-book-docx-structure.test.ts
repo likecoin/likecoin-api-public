@@ -142,6 +142,17 @@ describe('POST /likernft/book/docx/structure', () => {
     }
   });
 
+  it('rejects a token without a wallet before any work', async () => {
+    const token = jwtSign({ user: 'docx-user-only', permissions: ['write'] });
+
+    const res = await post({ paragraphs: paragraphs(1) }, token);
+
+    expect(res.status).toBe(403);
+    expect(res.data).toBe('WALLET_NOT_SET');
+    expect(suggestDocxStructure).not.toHaveBeenCalled();
+    expect((await likeNFTBookUserCollection.doc('docx-user-only').get()).exists).toBe(false);
+  });
+
   it('allows a request that reaches the daily limit exactly', async () => {
     await seedUser({ toolUsage: { docxParagraphs: 29800 }, toolUsageDate: today() });
 

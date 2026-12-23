@@ -11,6 +11,7 @@ import {
   suggestDocxStructure,
 } from '../../../util/api/likernft/book/docxStructure';
 import { withReservedToolQuota } from '../../../util/api/tools/quota';
+import { ValidationError } from '../../../util/ValidationError';
 
 const router = Router();
 
@@ -18,16 +19,20 @@ const router = Router();
 const docxStructureLimiter = RateLimit({
   windowMs: 60 * 1000,
   max: TEST_MODE ? Number.MAX_SAFE_INTEGER : 10,
-  keyGenerator: (req) => req.user?.wallet || req.user?.user || ipKeyGenerator(req.ip || ''),
+  keyGenerator: (req) => req.user?.wallet || ipKeyGenerator(req.ip || ''),
 });
 
 router.post(
   '/structure',
   jwtAuth('write:tools'),
+  // Quota lives on the wallet; a login token with only a Liker ID would get a second one.
+  (req, _res, next) => {
+    next(req.user.wallet ? undefined : new ValidationError('WALLET_NOT_SET', 403));
+  },
   docxStructureLimiter,
   validateBody(DocxStructureBodySchema),
   async (req, res, next) => {
-    const wallet = req.user.wallet || req.user.user;
+    const { wallet } = req.user;
     const { paragraphs } = req.body as DocxStructureBody;
     const startTime = Date.now();
     // Never log paragraph text or error messages: a JSON SyntaxError quotes the model reply.
