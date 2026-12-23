@@ -96,23 +96,49 @@ describe('docx structure suggestion', () => {
     await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject(FAILURE);
   });
 
-  it('fails with 502 when the model call rejects', async () => {
+  it('fails with 502 and asks for a refund when the model call rejects', async () => {
     generateContent.mockRejectedValueOnce(new Error('quota exhausted'));
 
-    await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject(FAILURE);
+    await expect(suggestDocxStructure(PARAGRAPHS))
+      .rejects.toMatchObject({ ...FAILURE, keepQuotaCharged: false });
   });
 
-  it('fails with 502 when the client cannot be created', async () => {
-    vi.mocked(getVertexGenAIClient).mockRejectedValueOnce(new Error('no credentials'));
-
-    await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject(FAILURE);
-  });
-
-  it('keeps the underlying error as the cause', async () => {
-    generateContent.mockResolvedValueOnce({ text: 'not json' });
+  it('keeps the charge and logs only the finish reason for a truncated reply', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    generateContent.mockResolvedValueOnce({
+      text: '{"labels":[{"index":3,"role":"h1","reason":"第一',
+      candidates: [{ finishReason: 'MAX_TOKENS' }],
+    });
 
     await expect(suggestDocxStructure(PARAGRAPHS))
-      .rejects.toMatchObject({ ...FAILURE, cause: expect.any(SyntaxError) });
+      .rejects.toMatchObject({ ...FAILURE, keepQuotaCharged: true });
+    const lines = warn.mock.calls.map(([line]) => line);
+    warn.mockRestore();
+    expect(lines).toEqual([JSON.stringify({ event: 'docx_structure_finish_reason', finishReason: 'MAX_TOKENS' })]);
+  });
+
+  it('logs nothing when the model stops normally', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    generateContent.mockResolvedValueOnce({ text: '{"labels":[]}', candidates: [{ finishReason: 'STOP' }] });
+
+    await suggestDocxStructure(PARAGRAPHS);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('fails with 502 and asks for a refund when the client cannot be created', async () => {
+    vi.mocked(getVertexGenAIClient).mockRejectedValueOnce(new Error('no credentials'));
+
+    await expect(suggestDocxStructure(PARAGRAPHS))
+      .rejects.toMatchObject({ ...FAILURE, keepQuotaCharged: false });
+  });
+
+  it('keeps the underlying error as the cause and the charge for an unparsable reply', async () => {
+    generateContent.mockResolvedValueOnce({ text: 'not json' });
+
+    await expect(suggestDocxStructure(PARAGRAPHS)).rejects.toMatchObject({
+      ...FAILURE, cause: expect.any(SyntaxError), keepQuotaCharged: true,
+    });
   });
 
   it('sends the package prompt, prompt lines and converted schema', async () => {
@@ -124,7 +150,7 @@ describe('docx structure suggestion', () => {
     expect(contents.split('\n')).toHaveLength(PARAGRAPHS.length);
     expect(contents).toContain('3|Normal|12|0|0|0|第一章');
     expect(config.systemInstruction).toBe(STRUCTURE_PROMPT);
-    expect(config.maxOutputTokens).toBe(8192);
+    expect(config.maxOutputTokens).toBe(32768);
     expect(config.responseMimeType).toBe('application/json');
     expect(config.responseSchema).toMatchObject({
       type: 'OBJECT',

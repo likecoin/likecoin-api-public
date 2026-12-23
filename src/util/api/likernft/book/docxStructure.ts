@@ -38,6 +38,7 @@ export function getDocxStructureModel(): string {
 export async function suggestDocxStructure(
   paragraphs: DocxParagraphInput[],
 ): Promise<{ labels: Required<StructureLabel>[] }> {
+  let hasReply = false;
   try {
     // Both packages are ESM-only to tsc, so they must come via dynamic import.
     const [client, { Type }, rules] = await Promise.all([
@@ -47,16 +48,22 @@ export async function suggestDocxStructure(
       // eslint-disable-next-line import/no-unresolved
       import('@likecoin/docx-to-epub/rules'),
     ]);
-    const { text } = await client.models.generateContent({
+    const { text, candidates } = await client.models.generateContent({
       model: getDocxStructureModel(),
       contents: rules.toPromptLines(paragraphs.map((p) => ({ ...p, styleId: '' }))),
       config: {
         systemInstruction: rules.STRUCTURE_PROMPT,
-        maxOutputTokens: 8192,
+        maxOutputTokens: 32768,
         responseMimeType: 'application/json',
         responseSchema: toVertexSchema(rules.STRUCTURE_RESPONSE_SCHEMA, Type),
       },
     });
+    hasReply = true;
+    const finishReason = candidates?.[0]?.finishReason;
+    if (finishReason && finishReason !== 'STOP') {
+      // eslint-disable-next-line no-console
+      console.warn(JSON.stringify({ event: 'docx_structure_finish_reason', finishReason }));
+    }
     const parsed = JSON.parse(text || '');
     // parseStructureResponse returns [] for a bad reply,
     // which would pass off a failure as a manuscript without headings.
@@ -66,7 +73,11 @@ export async function suggestDocxStructure(
   } catch (cause) {
     // The caller logs the cause's class, never its message,
     // since a SyntaxError message quotes the model reply.
-    throw Object.assign(new ValidationError('DOCX_STRUCTURE_FAILED', 502), { cause });
+    // A reply that arrived was paid for, so it stays charged even when unusable.
+    throw Object.assign(
+      new ValidationError('DOCX_STRUCTURE_FAILED', 502),
+      { cause, keepQuotaCharged: hasReply },
+    );
   }
 }
 

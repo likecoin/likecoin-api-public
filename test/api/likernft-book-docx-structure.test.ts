@@ -89,9 +89,26 @@ describe('POST /likernft/book/docx/structure', () => {
     });
   });
 
-  it('returns 502 and releases the reservation when the util fails', async () => {
+  it('returns 502 and keeps the charge when a reply arrived', async () => {
     await seedUser({ toolUsage: { docxParagraphs: 100 }, toolUsageDate: today() });
-    suggestDocxStructure.mockRejectedValueOnce(new ValidationError('DOCX_STRUCTURE_FAILED', 502));
+    suggestDocxStructure.mockRejectedValueOnce(Object.assign(
+      new ValidationError('DOCX_STRUCTURE_FAILED', 502),
+      { keepQuotaCharged: true },
+    ));
+
+    const res = await post({ paragraphs: paragraphs(200) });
+
+    expect(res.status).toBe(502);
+    expect(res.data).toBe('DOCX_STRUCTURE_FAILED');
+    expect((await getUser()).toolUsage).toEqual({ docxParagraphs: 300 });
+  });
+
+  it('returns 502 and refunds the reservation when no reply arrived', async () => {
+    await seedUser({ toolUsage: { docxParagraphs: 100 }, toolUsageDate: today() });
+    suggestDocxStructure.mockRejectedValueOnce(Object.assign(
+      new ValidationError('DOCX_STRUCTURE_FAILED', 502),
+      { keepQuotaCharged: false },
+    ));
 
     const res = await post({ paragraphs: paragraphs(200) });
 

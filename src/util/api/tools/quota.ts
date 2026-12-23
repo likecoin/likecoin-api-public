@@ -58,8 +58,8 @@ async function rollbackToolQuota(wallet: string, tool: ToolName, amount: number)
   });
 }
 
-// Reserve `amount` of the wallet's daily tool usage, run fn,
-// and roll the reservation back (best-effort) when fn throws.
+// The rollback is best-effort: a failed one only overcharges the wallet.
+// fn throws an error with `keepQuotaCharged: true` when the work was paid for but unusable.
 export async function withReservedToolQuota<T>(
   wallet: string,
   tool: ToolName,
@@ -70,6 +70,7 @@ export async function withReservedToolQuota<T>(
   try {
     return await fn();
   } catch (err) {
+    if ((err as { keepQuotaCharged?: boolean }).keepQuotaCharged) throw err;
     await rollbackToolQuota(wallet, tool, amount).catch((e) => {
       // eslint-disable-next-line no-console
       console.error('Failed to rollback tool quota', e);
