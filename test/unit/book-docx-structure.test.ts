@@ -3,7 +3,7 @@ import {
 } from 'vitest';
 // eslint-disable-next-line import/no-unresolved
 import { STRUCTURE_PROMPT } from '@likecoin/docx-to-epub/rules';
-import { suggestDocxStructure } from '../../src/util/api/likernft/book/docxStructure';
+import { DOCX_STRUCTURE_TIMEOUT_MS, suggestDocxStructure } from '../../src/util/api/likernft/book/docxStructure';
 import type { DocxParagraphInput } from '../../src/util/api/likernft/book/docxStructure';
 import { getVertexGenAIClient } from '../../src/util/vertexAI';
 
@@ -140,6 +140,7 @@ describe('docx structure suggestion', () => {
     expect(contents.split('\n')).toHaveLength(PARAGRAPHS.length);
     expect(contents).toContain('3|Normal|12|0|0|0|第一章');
     expect(config.systemInstruction).toBe(STRUCTURE_PROMPT);
+    expect(config.abortSignal).toBeInstanceOf(AbortSignal);
     expect(config.maxOutputTokens).toBe(32768);
     expect(config.responseMimeType).toBe('application/json');
     expect(config.responseSchema).toMatchObject({
@@ -160,6 +161,19 @@ describe('docx structure suggestion', () => {
         },
       },
     });
+  });
+
+  it('gives up before the proxy does and asks for a refund', async () => {
+    expect(DOCX_STRUCTURE_TIMEOUT_MS).toBeLessThan(60 * 1000);
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    generateContent.mockImplementationOnce(
+      async ({ config }) => config.abortSignal.throwIfAborted(),
+    );
+
+    await expect(suggestDocxStructure(PARAGRAPHS))
+      .rejects.toMatchObject({ ...FAILURE, keepQuotaCharged: false });
+    expect(timeout).toHaveBeenCalledWith(DOCX_STRUCTURE_TIMEOUT_MS);
+    timeout.mockRestore();
   });
 
   it('falls back to the default model when no docx model is configured', async () => {
