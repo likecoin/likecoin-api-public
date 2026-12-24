@@ -4,9 +4,12 @@ import {
 import { checksumAddress } from 'viem';
 
 import {
+  parseUserUnlimitedToolsQuery,
   parseUserUnlimitedUploadQuery,
   setUserUnlimitedSponsoredUpload,
-} from '../../src/util/api/likernft/book/unlimitedUpload';
+  setUserUnlimitedToolUsage,
+} from '../../src/util/api/likernft/book/unlimitedQuota';
+import { withReservedToolQuota } from '../../src/util/api/tools/quota';
 import { clearHandleCache } from '../../src/util/api/users/handle';
 import { getRemainingQuota } from '../../src/util/api/arweave/quota';
 import {
@@ -118,5 +121,48 @@ describe('setUserUnlimitedSponsoredUpload', () => {
   it('rejects a user without a wallet', async () => {
     await expect(setUserUnlimitedSponsoredUpload({ query: 'uunowallet', isUnlimitedSponsoredUpload: true }))
       .rejects.toThrow('has no wallet');
+  });
+});
+
+describe('parseUserUnlimitedToolsQuery', () => {
+  it('parses on and off, case-insensitively', () => {
+    expect(parseUserUnlimitedToolsQuery(['alice', 'On'], '/user'))
+      .toEqual({ query: 'alice', isUnlimitedToolUsage: true });
+    expect(parseUserUnlimitedToolsQuery([EVM_WALLET, 'OFF'], '/user'))
+      .toEqual({ query: EVM_WALLET, isUnlimitedToolUsage: false });
+  });
+
+  it('names the tools subcommand in the usage error', () => {
+    expect(() => parseUserUnlimitedToolsQuery(['alice'], '/user'))
+      .toThrow('Usage: /user unlimited-tools ');
+  });
+});
+
+describe('setUserUnlimitedToolUsage', () => {
+  const overLimit = () => withReservedToolQuota(EVM_WALLET, 'docxParagraphs', 30001, async () => 'ok');
+
+  it('sets the flag without touching the upload exemption, and lifts the daily tool limit', async () => {
+    await expect(overLimit()).rejects.toThrow('DAILY_QUOTA_EXCEEDED');
+
+    const result = await setUserUnlimitedToolUsage({ query: 'uuemail', isUnlimitedToolUsage: true });
+
+    expect(result).toEqual({ user: 'uuemail', wallet: EVM_WALLET, isUnlimitedToolUsage: true });
+    const stored = await getStored(EVM_WALLET);
+    expect(stored).toMatchObject({ isUnlimitedToolUsage: true, sponsoredUploadCount: 3 });
+    expect(stored).not.toHaveProperty('isUnlimitedSponsoredUpload');
+    await expect(overLimit()).resolves.toBe('ok');
+  });
+
+  it('turns the flag off and restores the daily tool limit', async () => {
+    await setUserUnlimitedToolUsage({ query: 'uuemail', isUnlimitedToolUsage: true });
+    await setUserUnlimitedToolUsage({ query: 'uuemail', isUnlimitedToolUsage: false });
+
+    expect(await getStored(EVM_WALLET)).toMatchObject({ isUnlimitedToolUsage: false });
+    await expect(overLimit()).rejects.toThrow('DAILY_QUOTA_EXCEEDED');
+  });
+
+  it('rejects a user that does not exist', async () => {
+    await expect(setUserUnlimitedToolUsage({ query: 'nobody@example.com', isUnlimitedToolUsage: true }))
+      .rejects.toThrow('User not found');
   });
 });

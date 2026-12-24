@@ -41,6 +41,7 @@ describe('usage errors', () => {
     [bookRouter, '/book_test', 'metadata', 'Usage: /book_test metadata '],
     [bookRouter, '/book_test', 'foo', 'Use `/book_test help` for usage.'],
     [userRouter, '/user_test', 'unlimited-upload', 'Usage: /user_test unlimited-upload '],
+    [userRouter, '/user_test', 'unlimited-tools', 'Usage: /user_test unlimited-tools '],
     [indexerRouter, '/indexer_test', 'foo', 'Use `/indexer_test help` for available commands.'],
   ])('%#: name the typed command', async (router, command, text, expected) => {
     expect(await runSlackCommand(router, { command, text })).toContain(expected);
