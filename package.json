@@ -34,7 +34,7 @@
     "@google-cloud/pubsub": "^5.2.0",
     "@google-cloud/storage": "^7.16.0",
     "@google/genai": "^2.13.0",
-    "@likecoin/docx-to-epub": "^0.1.0",
+    "@likecoin/docx-to-epub": "^0.1.1",
     "@likecoin/edm": "^10.3.2",
     "@likecoin/iscn-js": "^0.6.9",
     "@magic-sdk/admin": "^2.4.1",

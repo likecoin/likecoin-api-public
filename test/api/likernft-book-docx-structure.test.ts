@@ -80,15 +80,23 @@ describe('POST /likernft/book/docx/structure', () => {
   });
 
   it('returns the util result and counts the paragraphs', async () => {
-    const res = await post({ paragraphs: paragraphs(450, '字'.repeat(80)) });
+    const headings = Array.from({ length: 200 }, (_, index) => ({ index, level: 1, text: '章'.repeat(80) }));
+    const res = await post({ paragraphs: paragraphs(450, '字'.repeat(80)), headings });
 
     expect(res.status).toBe(200);
     expect(res.data).toEqual(LABELS);
-    expect(suggestDocxStructure).toHaveBeenCalledWith(paragraphs(450, '字'.repeat(80)));
+    expect(suggestDocxStructure).toHaveBeenCalledWith(paragraphs(450, '字'.repeat(80)), headings);
     expect(await getUser()).toMatchObject({
       toolUsage: { docxParagraphs: 450 },
       toolUsageDate: today(),
     });
+  });
+
+  it('still takes a request without headings, as an open page may send', async () => {
+    const res = await post({ paragraphs: paragraphs(1) });
+
+    expect(res.status).toBe(200);
+    expect(suggestDocxStructure).toHaveBeenCalledWith(paragraphs(1), undefined);
   });
 
   it('accepts 80 characters outside the BMP and rejects 81', async () => {

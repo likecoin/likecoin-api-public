@@ -959,6 +959,12 @@ export const DocxStructureBodySchema = z.object({
     inTable: z.boolean(),
     hasImage: z.boolean(),
   })).min(1).max(450),
+  // The whole manuscript's styled headings, so a batch is judged knowing how chapters are named.
+  headings: z.array(z.object({
+    index: z.number().int().nonnegative(),
+    level: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    text: z.string().refine((s) => Array.from(s).length <= 80, 'Too long'),
+  })).max(200).optional(),
 });
 
 export type DocxStructureBody = z.infer<typeof DocxStructureBodySchema>;
