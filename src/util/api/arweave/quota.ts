@@ -7,7 +7,7 @@ import {
 } from '../../../../config/config';
 import type { NFTBookUserData } from '../../../types/book';
 
-function getTodayUTC(): string {
+export function getTodayUTC(): string {
   return new Date().toISOString().slice(0, 10);
 }
 

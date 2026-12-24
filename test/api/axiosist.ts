@@ -6,6 +6,7 @@ import path from 'path';
 import allRoutes from '../../src/routes/all';
 import errorHandler from '../../src/middleware/errorHandler';
 import normalizeBody from '../../src/middleware/normalizeBody';
+import { useRouteBodyLimits } from '../../src/middleware/bodyLimits';
 import { supportedLocales } from '../../src/locales';
 
 i18n.configure({
@@ -16,6 +17,7 @@ i18n.configure({
 
 const app = express();
 app.use(cookieParser());
+useRouteBodyLimits(app, '/api');
 app.use(express.json());
 app.use(normalizeBody);
 app.use(i18n.init);

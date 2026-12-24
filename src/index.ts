@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import i18n from 'i18n';
 import * as admin from 'firebase-admin';
+import { useRouteBodyLimits } from './middleware/bodyLimits';
 import { supportedLocales } from './locales';
 
 import errorHandler from './middleware/errorHandler';
@@ -27,6 +28,7 @@ i18n.configure({
 
 app.use(cors({ origin: true, credentials: true }));
 app.use(cookieParser());
+useRouteBodyLimits(app);
 app.use(express.json({
   verify: (req, _, buf) => {
     const r = req as Request & { rawBody?: Buffer };
