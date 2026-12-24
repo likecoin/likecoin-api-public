@@ -24,7 +24,6 @@ vi.mock('../../src/util/vertexAI', () => ({
 
 vi.mock('../../config/config', () => ({
   get NFT_BOOK_DOCX_STRUCTURE_MODEL() { return models.docx; },
-  VERTEX_AI_GEMINI_MODEL: 'default-model',
 }));
 
 const PARAGRAPHS: DocxParagraphInput[] = [0, 1, 2, 3, 4, 5].map((index) => ({
@@ -181,6 +180,6 @@ describe('docx structure suggestion', () => {
     mockModelJSON({ labels: [] });
     await suggestDocxStructure(PARAGRAPHS);
 
-    expect(requestOf().model).toBe('default-model');
+    expect(requestOf().model).toBe('gemini-3.5-flash-lite');
   });
 });
