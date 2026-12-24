@@ -5,7 +5,7 @@ import { getTodayUTC } from '../arweave/quota';
 
 // The deployed config.js overrides the repo one,
 // so a newly added key reads as undefined in prod until ops adds it.
-const DEFAULT_TOOL_DAILY_LIMITS = { docxParagraphs: 30000 };
+const DEFAULT_TOOL_DAILY_LIMITS = { docxParagraphs: 30000, docxReviews: 5 };
 
 export type ToolName = keyof typeof DEFAULT_TOOL_DAILY_LIMITS;
 

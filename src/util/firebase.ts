@@ -29,6 +29,7 @@ import type {
   ConfigData,
   OAuthClientInfo,
 } from '../types/firestore';
+import type { DocxReviewData } from '../types/docxReview';
 
 let database: admin.firestore.Firestore | undefined;
 if (!process.env.CI) {
@@ -101,6 +102,11 @@ export const iscnArweaveTxCollection = getCollection<ArweaveTxData>(
 export const likerIdHandleCollection = getCollection<LikerIdHandleData>(
   FIRESTORE_LIKER_ID_HANDLE_ROOT
     || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}Handle` : undefined),
+);
+
+// Derived for the same reason as likerIdHandleCollection.
+export const docxReviewCollection = getCollection<DocxReviewData>(
+  FIRESTORE_LIKER_NFT_BOOK_USER_ROOT ? `${FIRESTORE_LIKER_NFT_BOOK_USER_ROOT}DocxReview` : undefined,
 );
 
 function getBucket(): ReturnType<admin.storage.Storage['bucket']> {

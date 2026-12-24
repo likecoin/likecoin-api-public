@@ -1004,3 +1004,30 @@ export const DocxStructureBodySchema = z.object({
 });
 
 export type DocxStructureBody = z.infer<typeof DocxStructureBodySchema>;
+
+const MB = 1024 * 1024;
+const countOf = (files: { kind: string }[], kind: string) => files
+  .filter((file) => file.kind === kind).length;
+
+// What an author hands over for a manual check; the names are only shown, never used as paths.
+export const DocxReviewBodySchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  author: z.string().trim().max(300),
+  email: z.string().trim().email().max(254),
+  message: z.string().trim().min(1).max(5000),
+  files: z.array(z.object({
+    kind: z.enum(['docx', 'cover', 'pdf', 'epub', 'details']),
+    name: z.string().min(1).max(255),
+    size: z.number().int().min(1).max(300 * MB),
+  }))
+    .max(130)
+    .refine((files) => files.reduce((sum, { size }) => sum + size, 0) <= 600 * MB, 'Too large in total')
+    .refine((files) => countOf(files, 'docx') >= 1 && countOf(files, 'docx') <= 60, 'Needs 1 to 60 docx files')
+    .refine((files) => countOf(files, 'pdf') <= 60, 'Too many PDFs')
+    .refine((files) => countOf(files, 'cover') <= 1 && countOf(files, 'epub') <= 1, 'Takes one cover and one EPUB')
+    .refine((files) => countOf(files, 'details') === 1, 'Needs the details'),
+});
+
+export type DocxReviewBody = z.infer<typeof DocxReviewBodySchema>;
+
+export const DocxReviewLinkBodySchema = z.object({ token: z.string().min(1).max(100) });

@@ -2,7 +2,7 @@ import { Storage } from '@google-cloud/storage';
 import type { Readable } from 'stream';
 import type { Bucket } from '@google-cloud/storage';
 import { CACHE_BUCKET } from '../constant';
-import { EBOOK_OPEN_BUCKET, EBOOK_PROTECTED_BUCKET } from '../../config/config';
+import { DOCX_REVIEW_BUCKET, EBOOK_OPEN_BUCKET, EBOOK_PROTECTED_BUCKET } from '../../config/config';
 
 import serviceAccount from '../../config/serviceAccountKey.json';
 
@@ -92,3 +92,63 @@ export async function getTierFileStream(
 }
 
 export default storage;
+
+// The deployed config.js overrides the repo one and may not have the key yet.
+const docxReviewBucketName = DOCX_REVIEW_BUCKET || process.env.DOCX_REVIEW_BUCKET || '';
+
+export function isDocxReviewEnabled(): boolean {
+  return !!docxReviewBucketName;
+}
+
+function getDocxReviewFile(objectPath: string) {
+  if (!docxReviewBucketName) throw new Error('DOCX_REVIEW_BUCKET_NOT_CONFIGURED');
+  return storage.bucket(docxReviewBucketName).file(objectPath);
+}
+
+// Starts a resumable upload here, so that the browser gets no say in the size, nor over
+// an existing object. The URL is as good as a password: never log it, nor an error of this call.
+export async function startDocxReviewUpload(
+  objectPath: string,
+  size: number,
+  origin: string,
+): Promise<string> {
+  const [url] = await getDocxReviewFile(objectPath).createResumableUpload({
+    origin,
+    // Not the real type, so that no browser would ever render what an author sent.
+    metadata: { contentType: 'application/octet-stream', contentLength: size },
+    preconditionOpts: { ifGenerationMatch: 0 },
+  });
+  return url;
+}
+
+export async function getDocxReviewObject(
+  objectPath: string,
+): Promise<{ size: number; generation: string } | null> {
+  try {
+    const [{ size, generation }] = await getDocxReviewFile(objectPath).getMetadata();
+    return { size: Number(size), generation: String(generation) };
+  } catch (err) {
+    if ((err as { code?: number }).code === 404) return null;
+    throw err;
+  }
+}
+
+export async function deleteDocxReviewObject(
+  objectPath: string,
+  generation: string,
+): Promise<void> {
+  await getDocxReviewFile(objectPath).delete({ ifGenerationMatch: generation });
+}
+
+const DOCX_REVIEW_DOWNLOAD_TTL_MS = 10 * 60 * 1000;
+
+export async function getDocxReviewDownloadUrl(objectPath: string, name: string): Promise<string> {
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const [url] = await getDocxReviewFile(objectPath).getSignedUrl({
+    version: 'v4',
+    action: 'read',
+    expires: Date.now() + DOCX_REVIEW_DOWNLOAD_TTL_MS,
+    responseDisposition: `attachment; filename*=UTF-8''${encoded}`,
+  });
+  return url;
+}
