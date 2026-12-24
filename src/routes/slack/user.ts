@@ -11,17 +11,20 @@ import {
 import { findUserDocByQuery, formatUserCivicLikerProperies } from '../../util/api/users';
 import { getBookUserInfo } from '../../util/api/likernft/book/user';
 import {
+  getUserUnlimitedToolsUsage,
   getUserUnlimitedUploadUsage,
+  parseUserUnlimitedToolsQuery,
   parseUserUnlimitedUploadQuery,
   setUserUnlimitedSponsoredUpload,
-} from '../../util/api/likernft/book/unlimitedUpload';
+  setUserUnlimitedToolUsage,
+} from '../../util/api/likernft/book/unlimitedQuota';
 import { ValidationError } from '../../util/ValidationError';
 import publisher from '../../util/gcloudPub';
 import { PUBSUB_TOPIC_MISC } from '../../constant';
 
 const router = Router();
 
-// Defaults the flag to false so an existing book user shows the quota exemption
+// Defaults the flags to false so an existing book user shows the quota exemption
 // state at a glance; without a book user doc there is no attachment at all.
 async function getBookPressUserInfo(wallet: string) {
   const bookUser = await getBookUserInfo(wallet);
@@ -29,6 +32,7 @@ async function getBookPressUserInfo(wallet: string) {
   return {
     ...bookUser,
     isUnlimitedSponsoredUpload: bookUser.isUnlimitedSponsoredUpload === true,
+    isUnlimitedToolUsage: bookUser.isUnlimitedToolUsage === true,
   };
 }
 
@@ -85,6 +89,28 @@ async function getUserInfo(req, res, query) {
   });
 }
 
+function toggleFlagCommand<Q, R extends object>(
+  parse: (params: string[], command: string) => Q,
+  set: (query: Q) => Promise<R>,
+  logType: string,
+  title: string,
+) {
+  return async ({
+    command, params, req, res,
+  }) => {
+    const result = await set(parse(params, command));
+    await publisher.publish(PUBSUB_TOPIC_MISC, null, {
+      logType,
+      slackUserId: req.body.user_id,
+      ...result,
+    });
+    res.json({
+      response_type: 'ephemeral',
+      attachments: [getSlackAttachmentForMap(title, result)],
+    });
+  };
+}
+
 const getUserCommand = async ({ params, req, res }) => {
   if (params.length < 1) {
     throw new Error('Invalid params length. Missing id.');
@@ -98,27 +124,25 @@ router.post(
   slackCommandHandler('/user', {
     get: getUserCommand,
     find: getUserCommand,
-    'unlimited-upload': async ({
-      command, params, req, res,
-    }) => {
-      const query = parseUserUnlimitedUploadQuery(params, command);
-      const result = await setUserUnlimitedSponsoredUpload(query);
-      await publisher.publish(PUBSUB_TOPIC_MISC, null, {
-        logType: 'BookUserUnlimitedUploadUpdate',
-        slackUserId: req.body.user_id,
-        ...result,
-      });
-      res.json({
-        response_type: 'ephemeral',
-        attachments: [getSlackAttachmentForMap('Unlimited Upload Set Result', result)],
-      });
-    },
+    'unlimited-upload': toggleFlagCommand(
+      parseUserUnlimitedUploadQuery,
+      setUserUnlimitedSponsoredUpload,
+      'BookUserUnlimitedUploadUpdate',
+      'Unlimited Upload Set Result',
+    ),
+    'unlimited-tools': toggleFlagCommand(
+      parseUserUnlimitedToolsQuery,
+      setUserUnlimitedToolUsage,
+      'BookUserUnlimitedToolUsageUpdate',
+      'Unlimited Tools Set Result',
+    ),
     help: ({ command, res }) => {
       res.json({
         response_type: 'ephemeral',
         text: `\`${command} get \${handle or liker id}\` Get user info e.g. \`${command} get likerid\`
 \`${command} find \${param}\` Find user by email/wallet/cosmosWallet e.g. \`${command} find team@like.co\`
-\`${getUserUnlimitedUploadUsage(command)}\` Exempt user's wallet from daily Arweave sponsored upload limits (isUnlimitedSponsoredUpload) e.g. \`${command} unlimited-upload team@like.co on\``,
+\`${getUserUnlimitedUploadUsage(command)}\` Exempt user's wallet from daily Arweave sponsored upload limits (isUnlimitedSponsoredUpload) e.g. \`${command} unlimited-upload team@like.co on\`
+\`${getUserUnlimitedToolsUsage(command)}\` Exempt user's wallet from daily tool limits such as Word to EPUB (isUnlimitedToolUsage) e.g. \`${command} unlimited-tools team@like.co on\``,
       });
     },
   }),
