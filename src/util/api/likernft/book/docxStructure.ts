@@ -10,6 +10,10 @@ import {
 
 export type DocxParagraphInput = Omit<ParaInfo, 'styleId'>;
 
+// The proxy in front cuts a request at about 60 seconds with a reply that carries no CORS headers,
+// so the model call gives up first and the caller gets a readable, refundable failure.
+export const DOCX_STRUCTURE_TIMEOUT_MS = 45 * 1000;
+
 // STRUCTURE_RESPONSE_SCHEMA is plain OpenAPI with lowercase type names,
 // while the SDK declares them as its `Type` enum.
 function toVertexSchema(
@@ -53,6 +57,7 @@ export async function suggestDocxStructure(
       contents: rules.toPromptLines(paragraphs.map((p) => ({ ...p, styleId: '' }))),
       config: {
         systemInstruction: rules.STRUCTURE_PROMPT,
+        abortSignal: AbortSignal.timeout(DOCX_STRUCTURE_TIMEOUT_MS),
         maxOutputTokens: 32768,
         responseMimeType: 'application/json',
         responseSchema: toVertexSchema(rules.STRUCTURE_RESPONSE_SCHEMA, Type),
