@@ -2,7 +2,6 @@
 FROM node:24.10
 WORKDIR /app
 COPY package.json package-lock.json ./
-COPY vendor ./vendor
 RUN npm ci
 COPY . .
 ENV HOST=0.0.0.0
