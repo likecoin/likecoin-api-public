@@ -16,6 +16,7 @@ import type {
   ConfigData,
   OAuthClientInfo,
 } from '../../src/types/firestore';
+import type { DocxReviewData } from '../../src/types/docxReview';
 
 // Stub a Firestore Timestamp-like object whose closure remembers the captured Date,
 // so toDate() and toMillis() are consistent across re-reads.
@@ -80,6 +81,7 @@ const likeNftBookData: StubData[] = [];
 const likeNftBookUserData: StubData[] = [];
 const configData: StubData[] = [];
 const likerIdHandleData: StubData[] = [];
+const docxReviewData: StubData[] = [];
 
 // Load test data
 try {
@@ -107,6 +109,7 @@ export function resetTestData() {
   likeNftBookUserData.length = 0;
   configData.length = 0;
   likerIdHandleData.length = 0;
+  docxReviewData.length = 0;
 }
 
 function docData(obj: StubData): any {
@@ -414,6 +417,8 @@ export const likePlusGiftCartCollection = createCollection([]) as
   CollectionReference<PlusGiftCartData>;
 export const likerIdHandleCollection = createCollection(likerIdHandleData) as
   CollectionReference<LikerIdHandleData>;
+export const docxReviewCollection = createCollection(docxReviewData) as
+  CollectionReference<DocxReviewData>;
 
 function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise<any> {
   return updateFunc({
