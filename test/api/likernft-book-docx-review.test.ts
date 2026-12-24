@@ -101,6 +101,13 @@ describe('likernft/book/docx/review', () => {
     expect((await call('', BODY)).status).toBe(501);
   });
 
+  it.each([true, false])('tells the page whether it is on: %s', async (isEnabled) => {
+    store.isEnabled = isEnabled;
+    const res = await axiosist.get(BASE);
+    expect(res.status).toBe(200);
+    expect(res.data).toEqual({ isEnabled });
+  });
+
   it.each([
     ['no request', { ...BODY, message: ' ' }],
     ['a wrong email address', { ...BODY, email: 'writer' }],

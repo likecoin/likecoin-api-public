@@ -26,6 +26,11 @@ const limiterOf = (max: number) => RateLimit({
   keyGenerator: (req) => req.user?.wallet || ipKeyGenerator(req.ip || ''),
 });
 
+// Lets the page offer the check only where there is a bucket to take the files.
+router.get('/', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ isEnabled: isDocxReviewEnabled() });
+});
+
 // Every answer here is about an unpublished manuscript, or holds a link to one.
 router.use((_req, res, next) => {
   res.set({
