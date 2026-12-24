@@ -165,4 +165,33 @@ describe('setUserUnlimitedToolUsage', () => {
     await expect(setUserUnlimitedToolUsage({ query: 'nobody@example.com', isUnlimitedToolUsage: true }))
       .rejects.toThrow('User not found');
   });
+
+  it('sets the flag on an EVM wallet without a Liker account, in checksum form', async () => {
+    const wallet = checksumAddress(`0x${'c9'.repeat(20)}`);
+    const result = await setUserUnlimitedToolUsage({
+      query: wallet.toLowerCase(),
+      isUnlimitedToolUsage: true,
+    });
+
+    expect(result).toEqual({ user: null, wallet, isUnlimitedToolUsage: true });
+    expect(await getStored(wallet)).toMatchObject({ isUnlimitedToolUsage: true });
+  });
+
+  it('names the account that owns an EVM wallet query', async () => {
+    const result = await setUserUnlimitedToolUsage({
+      query: EVM_WALLET.toLowerCase(),
+      isUnlimitedToolUsage: true,
+    });
+
+    expect(result).toEqual({ user: 'uuemail', wallet: EVM_WALLET, isUnlimitedToolUsage: true });
+  });
+
+  it.each([
+    ['a Like wallet query', LIKE_WALLET],
+    ['a user with only a Like wallet', 'uulike'],
+  ])('rejects %s without writing', async (_label, query) => {
+    await expect(setUserUnlimitedToolUsage({ query, isUnlimitedToolUsage: true }))
+      .rejects.toThrow('Like wallet is not supported');
+    expect(await getStored(LIKE_WALLET)).toBeUndefined();
+  });
 });
