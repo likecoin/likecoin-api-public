@@ -3,7 +3,7 @@ import type { ParaInfo, StructureLabel } from '@likecoin/docx-to-epub/rules' wit
 
 import { getVertexGenAIClient } from '../../../vertexAI';
 import { ToolFailureError } from '../../tools/quota';
-import { NFT_BOOK_DOCX_STRUCTURE_MODEL } from '../../../../../config/config';
+import { DOCX_TOOLS_MODEL } from '../../../../../config/config';
 
 export type DocxParagraphInput = Omit<ParaInfo, 'styleId'>;
 
@@ -33,7 +33,7 @@ function toVertexSchema(
 export function getDocxStructureModel(): string {
   // The deployed config.js overrides the repo one,
   // so a newly added key reads as undefined in prod until ops adds it.
-  return NFT_BOOK_DOCX_STRUCTURE_MODEL || 'gemini-3.5-flash-lite';
+  return DOCX_TOOLS_MODEL || 'gemini-3.5-flash-lite';
 }
 
 export async function suggestDocxStructure(

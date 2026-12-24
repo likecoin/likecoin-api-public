@@ -23,7 +23,7 @@ vi.mock('../../src/util/vertexAI', () => ({
 }));
 
 vi.mock('../../config/config', () => ({
-  get NFT_BOOK_DOCX_STRUCTURE_MODEL() { return models.docx; },
+  get DOCX_TOOLS_MODEL() { return models.docx; },
 }));
 
 const PARAGRAPHS: DocxParagraphInput[] = [0, 1, 2, 3, 4, 5].map((index) => ({
