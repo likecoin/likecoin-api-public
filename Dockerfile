@@ -5,6 +5,7 @@ ARG NODE_VERSION=24.10
 FROM node:${NODE_VERSION} AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY vendor ./vendor
 RUN npm ci
 COPY . .
 ENV NODE_ENV=production
