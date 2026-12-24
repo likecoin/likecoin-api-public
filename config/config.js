@@ -204,6 +204,6 @@ config.NFT_BOOK_COMPLIANCE_REVIEW_MODEL = process.env.NFT_BOOK_COMPLIANCE_REVIEW
   || config.VERTEX_AI_GEMINI_MODEL;
 
 config.NFT_BOOK_DOCX_STRUCTURE_MODEL = process.env.NFT_BOOK_DOCX_STRUCTURE_MODEL
-  || config.VERTEX_AI_GEMINI_MODEL;
+  || 'gemini-3.5-flash-lite';
 
 module.exports = config;
