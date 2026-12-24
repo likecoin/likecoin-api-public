@@ -43,7 +43,7 @@ router.post(
   validateBody(DocxStructureBodySchema),
   async (req, res, next) => {
     const { wallet } = req.user;
-    const { paragraphs } = req.body as DocxStructureBody;
+    const { paragraphs, headings } = req.body as DocxStructureBody;
     const startTime = Date.now();
     // Never log paragraph text or error messages: a JSON SyntaxError quotes the model reply.
     const logOutcome = (outcome: Record<string, unknown>) => {
@@ -62,7 +62,7 @@ router.post(
         wallet,
         'docxParagraphs',
         paragraphs.length,
-        () => suggestDocxStructure(paragraphs),
+        () => suggestDocxStructure(paragraphs, headings),
       );
       logOutcome({ status: 200, labels: result.labels.length });
       res.json(result);

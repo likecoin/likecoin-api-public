@@ -176,6 +176,26 @@ describe('docx structure suggestion', () => {
     timeout.mockRestore();
   });
 
+  it('shows the model the headings already styled in the manuscript', async () => {
+    mockModelJSON({ labels: [] });
+    await suggestDocxStructure(PARAGRAPHS, [{ index: 90, level: 1, text: '第二章 渡口' }]);
+
+    expect(requestOf().contents).toContain('90|1|第二章 渡口');
+  });
+
+  it('drops headings given to plain body sentences', async () => {
+    const paragraphs = PARAGRAPHS.map((p) => (p.index === 4 ? { ...p, text: '她真的走了。' } : p));
+    mockModelJSON({
+      labels: [
+        { index: 3, role: 'h1', reason: '第一章' },
+        { index: 4, role: 'h1', reason: '短句' },
+      ],
+    });
+
+    await expect(suggestDocxStructure(paragraphs))
+      .resolves.toEqual({ labels: [{ index: 3, role: 'h1', reason: '第一章' }] });
+  });
+
   it('falls back to the default model when no docx model is configured', async () => {
     models.docx = '';
     mockModelJSON({ labels: [] });
