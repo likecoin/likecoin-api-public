@@ -112,6 +112,8 @@ function docData(obj: StubData): any {
     ...obj,
   };
   delete res.id;
+  // Subcollections live on the stub doc, but real Firestore never returns them in data().
+  delete res.collection;
   return res;
 }
 
@@ -287,32 +289,19 @@ function collectionWhere(data: StubData[], field: any = '', op = '', value: any 
 }
 
 function collectionDoc(data: StubData[], id: string): any {
-  let docObj: any;
   const obj = data.find((d) => d.id === id);
-  if (obj) {
-    const cloneObj = cloneDeep(obj);
-    docObj = {
-      exists: true,
-      id: obj.id,
-      data: () => docData(cloneObj),
-    };
-    if (!obj.collection) {
-      obj.collection = {};
-    }
-  } else {
-    docObj = {
-      exists: false,
-      id,
-      data: () => undefined,
-    };
-  }
 
   return {
-    get: async function get() {
-      return Promise.resolve({
-        ...docObj,
+    async get() {
+      // Looked up at call time, so a ref taken before create() or update() reads the change.
+      const current = data.find((d) => d.id === id);
+      const cloneObj = current && cloneDeep(current);
+      return {
+        exists: !!cloneObj,
+        id,
+        data: () => cloneObj && docData(cloneObj),
         ref: this,
-      });
+      };
     },
     set: async (setData: Partial<StubData>, config = {}) => docSet(data, id, setData, config),
     create: async (setData: Partial<StubData>) => {

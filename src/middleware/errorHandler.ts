@@ -23,10 +23,6 @@ export default function errorHandler(
       message: err,
       stack: (err as Error).stack,
     }));
-  } else if ((err as Record<string, unknown>).type === 'entity.parse.failed') {
-    // The error holds the raw body, and its message quotes it: a token could be in either.
-    // eslint-disable-next-line no-console
-    console.error(JSON.stringify({ message: 'BODY_PARSE_FAILED', path: req.path }));
   } else {
     // eslint-disable-next-line no-console
     console.error(`Path: ${req.path}`);
