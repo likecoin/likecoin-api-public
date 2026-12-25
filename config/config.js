@@ -74,8 +74,8 @@ config.ARWEAVE_LINK_INTERNAL_TOKEN = '';
 config.ARWEAVE_SPONSORED_DAILY_UPLOAD_LIMIT = 20;
 config.ARWEAVE_SPONSORED_DAILY_BYTES_LIMIT = 200 * 1024 * 1024; // 200MB
 // Free AI tools share one per-wallet daily usage map, separate from upload quota.
-// docxParagraphs: about four books of 7,000 paragraphs.
-config.TOOL_DAILY_LIMITS = { docxParagraphs: 30000 };
+// docxParagraphs: about four books of 7,000 paragraphs. docxReviews: requests for a manual check.
+config.TOOL_DAILY_LIMITS = { docxParagraphs: 30000, docxReviews: 5 };
 // Irys retired its Arweave node: keep open-tier uploads in GCS only.
 config.ARWEAVE_UPLOAD_DISABLED = process.env.ARWEAVE_UPLOAD_DISABLED === 'true';
 // Cloud KMS cryptoKey resource name used to wrap content keys at rest in
@@ -93,6 +93,11 @@ config.EBOOK_PROTECTED_BUCKET = process.env.EBOOK_PROTECTED_BUCKET || '';
 // Phase 3 amendment). No CMEK — the content is public. Empty = the open tier is
 // disabled and DRM-free uploads keep going straight to Arweave from the client.
 config.EBOOK_OPEN_BUCKET = process.env.EBOOK_OPEN_BUCKET || '';
+// Private bucket for manuscripts that authors hand over for a manual check; its
+// lifecycle rule deletes them after 90 days. The feature is off unless the
+// collection for the requests, FIRESTORE_DOCX_REVIEWS_ROOT, is set too.
+config.DOCX_REVIEW_BUCKET = process.env.DOCX_REVIEW_BUCKET || '';
+config.FIRESTORE_DOCX_REVIEWS_ROOT = process.env.FIRESTORE_DOCX_REVIEWS_ROOT;
 
 config.LIKER_NFT_TARGET_ADDRESS = '';
 

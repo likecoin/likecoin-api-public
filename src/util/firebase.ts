@@ -13,6 +13,7 @@ import {
   FIRESTORE_LIKER_PLUS_GIFT_CART_ROOT,
   FIRESTORE_ISCN_ARWEAVE_TX_ROOT,
   FIRESTORE_LIKER_ID_HANDLE_ROOT,
+  FIRESTORE_DOCX_REVIEWS_ROOT,
 } from '../../config/config';
 import serviceAccount from '../../config/serviceAccountKey.json';
 import type { UserData, LikerIdHandleData } from '../types/user';
@@ -29,6 +30,7 @@ import type {
   ConfigData,
   OAuthClientInfo,
 } from '../types/firestore';
+import type { DocxReviewData } from '../types/docxReview';
 
 let database: admin.firestore.Firestore | undefined;
 if (!process.env.CI) {
@@ -102,6 +104,12 @@ export const likerIdHandleCollection = getCollection<LikerIdHandleData>(
   FIRESTORE_LIKER_ID_HANDLE_ROOT
     || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}Handle` : undefined),
 );
+
+// Null where not configured, which turns manual checks off instead of stopping the API at import.
+const docxReviewsRoot = FIRESTORE_DOCX_REVIEWS_ROOT || process.env.FIRESTORE_DOCX_REVIEWS_ROOT;
+export const docxReviewCollection = docxReviewsRoot
+  ? getCollection<DocxReviewData>(docxReviewsRoot)
+  : null;
 
 function getBucket(): ReturnType<admin.storage.Storage['bucket']> {
   // In CI environment, allow undefined bucket (it won't be used)

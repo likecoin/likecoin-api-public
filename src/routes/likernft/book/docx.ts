@@ -3,6 +3,7 @@ import RateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 import { TEST_MODE } from '../../../constant';
 import { jwtAuth } from '../../../middleware/jwt';
+import { requireEVMWallet } from '../../../middleware/evmWallet';
 import { validateBody } from '../../../middleware/validate';
 import { DocxStructureBodySchema } from '../../../util/api/likernft/book/schemas';
 import type { DocxStructureBody } from '../../../util/api/likernft/book/schemas';
@@ -11,8 +12,6 @@ import {
   suggestDocxStructure,
 } from '../../../util/api/likernft/book/docxStructure';
 import { withReservedToolQuota } from '../../../util/api/tools/quota';
-import { ValidationError } from '../../../util/ValidationError';
-import { isValidLikeAddress } from '../../../util/cosmos';
 
 const router = Router();
 
@@ -26,19 +25,7 @@ const docxStructureLimiter = RateLimit({
 router.post(
   '/structure',
   jwtAuth('write:tools'),
-  // Quota lives on the wallet; a login token with only a Liker ID would get a second one.
-  // A Like wallet must migrate first: a quota doc would make the EVM doc already exist,
-  // and migration skips copying commissions to an existing EVM doc.
-  (req, _res, next) => {
-    const { wallet } = req.user;
-    if (!wallet) {
-      next(new ValidationError('WALLET_NOT_SET', 403));
-    } else if (isValidLikeAddress(wallet)) {
-      next(new ValidationError('LIKE_WALLET_NOT_SUPPORTED', 403));
-    } else {
-      next();
-    }
-  },
+  requireEVMWallet,
   docxStructureLimiter,
   validateBody(DocxStructureBodySchema),
   async (req, res, next) => {

@@ -7,6 +7,8 @@ import {
   CUSTOMER_SERVICE_URL,
   CUSTOMER_SERVICE_EMAIL,
   SALES_EMAIL,
+  PUBLISH_EMAIL,
+  IS_TESTNET,
   SYSTEM_EMAIL,
   CHAIN_EXPLORER_URL,
   PLUS_MONTHLY_PRICE,
@@ -102,6 +104,46 @@ function sendSESTemplateEmail({
 
 function formatEmailDecimalNumber(decimal: number) {
   return (decimal / 100).toFixed(2);
+}
+
+// To the team only; a reply goes to the author. `ses:no-track` keeps the links,
+// which carry a secret, from being rewritten into tracked ones.
+export function sendDocxReviewEmail({
+  id,
+  wallet,
+  title,
+  author,
+  email,
+  message,
+  files,
+  expireDate,
+}: {
+  id: string;
+  wallet: string;
+  title: string;
+  author: string;
+  email: string;
+  message: string;
+  files: { name: string; size: number; url: string }[];
+  expireDate: string;
+}) {
+  const row = (label: string, value: string) => `<p><b>${label}</b><br>${escapeHtml(value).replace(/\r?\n/g, '<br>')}</p>`;
+  const links = files.map(({ name, size, url }) => (
+    `<li><a ses:no-track href="${escapeHtml(url)}">${escapeHtml(name)}</a>（${size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`}）</li>`
+  )).join('');
+  const subject = `${TEST_MODE || IS_TESTNET ? '[測試] ' : ''}Word 轉 EPUB 人手檢查：《${title.replace(/\s+/g, ' ')}》（${id}）`;
+  return sendSESTemplateEmail({
+    functionName: 'sendDocxReviewEmail',
+    to: [PUBLISH_EMAIL],
+    replyTo: [email],
+    title: subject,
+    html: getBasicV2Template({
+      title: escapeHtml(subject),
+      content: `${row('編號', id)}${row('書名', title)}${row('作者', author || '（未填）')}${row('用戶', wallet)}${row('聯絡電郵', email)}${row('要求', message)}
+        <p><b>檔案</b>（下載連結於 ${expireDate} 到期，請勿轉寄本電郵）</p><ul>${links}</ul>
+        <p>直接回覆本電郵，即寄給用戶。</p>`,
+    }).body,
+  });
 }
 
 export function sendNFTBookListingEmail({
