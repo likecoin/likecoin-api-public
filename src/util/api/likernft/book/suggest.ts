@@ -2,24 +2,9 @@ import { likeNFTBookCollection } from '../../../firebase';
 import { getVertexGenAIClient } from '../../../vertexAI';
 import { VERTEX_AI_GEMINI_MODEL } from '../../../../../config/config';
 import type { BookMetadataSuggestBody } from './schemas';
+import { BOOK_CATEGORY_VALUES, getGenresFromMetadata } from './classification';
 
-// Keep in sync with BOOK_CATEGORIES in publish-3ook-com app/constant/index.ts;
-// values are the stored genre strings, so drift breaks the author-facing dropdown.
-export const BOOK_CATEGORY_VALUES = [
-  'Antiques & Collectibles', 'Architecture', 'Art', 'Bibles',
-  'Biography & Autobiography', 'Business & Economics', 'Comics & Graphic Novels',
-  'Computers', 'Cooking', 'Crafts & Hobbies', 'Design', 'Drama', 'Education',
-  'Family & Relationships', 'Fiction', 'Games & Activities', 'Gardening',
-  'Health & Fitness', 'History', 'House & Home', 'Humor', 'Juvenile Fiction',
-  'Juvenile Nonfiction', 'Language Arts & Disciplines', 'Language Study', 'Law',
-  'Literary Collections', 'Literary Criticism', 'Mathematics', 'Medical',
-  'Mind, Body, Spirit', 'Music', 'Nature', 'Performing Arts', 'Pets',
-  'Philosophy', 'Photography', 'Poetry', 'Political Science', 'Psychology',
-  'Reference', 'Religion', 'Science', 'Self-Help', 'Social Science',
-  'Sports & Recreation', 'Study Aids', 'Technology & Engineering',
-  'Transportation', 'Travel', 'True Crime', 'Young Adult Fiction',
-  'Young Adult Nonfiction', 'Other',
-] as const;
+export { BOOK_CATEGORY_VALUES };
 
 const VOCAB_MAX_SIZE = 300;
 const VOCAB_SCAN_LIMIT = 2000;
@@ -109,7 +94,8 @@ function snapKeywordsToVocabulary(
 
 const SYSTEM_PROMPT = [
   'You are a librarian for an ebook store that mainly carries Traditional Chinese and English books.',
-  'Given a book\'s metadata and content excerpt, classify it into exactly one genre and suggest 3 to 8 search keywords.',
+  'Given a book\'s metadata and content excerpt, classify it into 1 to 3 genres, best fit first, and suggest 3 to 8 search keywords.',
+  'Add a second or third genre only when the book clearly belongs there too; one well-chosen genre beats three loose ones.',
   'Keywords must be in the same language as the book content.',
   'When a keyword you would suggest is semantically close to one of the existing catalog keywords provided, use the existing keyword\'s exact string form instead of inventing a variant.',
   'Only introduce a new keyword when nothing in the existing list fits.',
@@ -117,7 +103,9 @@ const SYSTEM_PROMPT = [
 ].join(' ');
 
 export interface BookMetadataSuggestion {
-  genre: typeof BOOK_CATEGORY_VALUES[number];
+  // The best fit, which is also `genres[0]`; kept for clients that take one.
+  genre: string;
+  genres: string[];
   keywords: string[];
 }
 
@@ -159,10 +147,13 @@ export async function suggestBookMetadata({
       responseSchema: {
         type: Type.OBJECT,
         properties: {
-          genre: { type: Type.STRING, enum: [...BOOK_CATEGORY_VALUES] },
+          genres: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING, enum: [...BOOK_CATEGORY_VALUES] },
+          },
           keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
         },
-        required: ['genre', 'keywords'],
+        required: ['genres', 'keywords'],
       },
     },
   });
@@ -178,12 +169,13 @@ export async function suggestBookMetadata({
   } catch {
     throw new Error(`BOOK_METADATA_SUGGEST_FAILED: unparseable model response: ${text.slice(0, 200)}`);
   }
-  const genre = BOOK_CATEGORY_VALUES.find((value) => value === parsed.genre) || 'Other';
+  const genres = getGenresFromMetadata(parsed);
+  if (!genres.length) genres.push('Other');
   const keywords = snapKeywordsToVocabulary(
     Array.isArray(parsed.keywords) ? parsed.keywords : [],
     vocabulary,
   ).slice(0, 8);
-  return { genre, keywords };
+  return { genre: genres[0], genres, keywords };
 }
 
 export default suggestBookMetadata;

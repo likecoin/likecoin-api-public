@@ -203,6 +203,42 @@ describe('ISCN sync of pending genre and keywords', () => {
     expect(stored?.pendingMetadataFields).toEqual(['keywords']);
   });
 
+  it('syncs every chain genre and the contributors', async () => {
+    const classId = mockEVMAddress(0xc8);
+    await seedListing(classId);
+    setChainMetadata({
+      ...CHAIN_METADATA,
+      genres: ['History', 'Travel', 'Wuxia', 'Poetry', 'Art'],
+      contributors: [
+        { name: ' 陳大文 ', role: 'author', description: '香港作家' },
+        { name: '李小明', role: 'translator', description: '' },
+        { name: '', role: 'editor' },
+        'not-an-object',
+      ],
+    });
+
+    await postRefresh(classId);
+
+    const stored = await getStored(classId);
+    expect(stored?.genres).toEqual(['History', 'Travel', 'Poetry']);
+    expect(stored?.contributors).toEqual([
+      { name: '陳大文', role: 'author', description: '香港作家' },
+      { name: '李小明', role: 'translator' },
+    ]);
+  });
+
+  it('lets a pending genre replace the chain genre list', async () => {
+    const classId = mockEVMAddress(0xc9);
+    await seedListing(classId);
+    await postSettings(classId, { genre: 'Fiction' });
+    expect((await getStored(classId))?.genres).toEqual(['Fiction']);
+    setChainMetadata({ ...CHAIN_METADATA, genres: ['History', 'Travel'] });
+
+    await postRefresh(classId);
+
+    expect((await getStored(classId))?.genres).toEqual(['Fiction']);
+  });
+
   it('still syncs fields that are not pending', async () => {
     const classId = mockEVMAddress(0xc3);
     await seedListing(classId);

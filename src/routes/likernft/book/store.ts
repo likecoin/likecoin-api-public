@@ -40,6 +40,10 @@ import {
   listNFTBookPicksByGenres,
   mergeGenrePage,
 } from '../../../util/api/likernft/book/genre';
+import {
+  getContributorsFromMetadata,
+  getGenresFromMetadata,
+} from '../../../util/api/likernft/book/classification';
 import transferNFTBookOwnership from '../../../util/api/likernft/book/ownership';
 import {
   ImageUploadBodySchema,
@@ -961,6 +965,8 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtAuth('write:nftbook'), 
       genre,
       hasPart,
     } = metadata;
+    const genres = getGenresFromMetadata(metadata);
+    const contributors = getContributorsFromMetadata(metadata.contributors);
     const keywords = Array.isArray(keywordString) ? keywordString : keywordString.split(',').map((k: string) => k.trim()).filter((k: string) => !!k);
 
     const {
@@ -1010,6 +1016,8 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtAuth('write:nftbook'), 
       isbn,
       image,
       genre,
+      genres,
+      contributors,
     });
 
     const { potentialAction, contentFingerprints } = metadata as any;

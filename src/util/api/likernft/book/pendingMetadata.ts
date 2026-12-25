@@ -1,6 +1,7 @@
 import type { firestore } from 'firebase-admin';
 import { db, FieldValue, likeNFTBookCollection } from '../../../firebase';
 import type { NFTBookListingInfo } from '../../../../types/book';
+import { resolveListingGenres } from './classification';
 
 export const PENDING_METADATA_FIELDS = ['genre', 'keywords'] as const;
 export type PendingMetadataField = typeof PENDING_METADATA_FIELDS[number];
@@ -62,11 +63,17 @@ function resolvePendingMetadata(
 export async function updateListingWithPendingMetadata(
   classId: string,
   chainMetadata: PendingMetadata & { recordTimestamp?: unknown },
+  chainGenres: string[] = [],
 ): Promise<ResolvedPendingMetadata> {
   const bookRef = likeNFTBookCollection.doc(classId);
   return db.runTransaction(async (t) => {
-    const listing = (await t.get(bookRef)).data() || {};
+    const listing: Partial<NFTBookListingInfo> = (await t.get(bookRef)).data() || {};
     const { update, metadata } = resolvePendingMetadata(chainMetadata, listing);
+    // Written with the genre it follows, so a `/settings` write cannot land between the two.
+    const genres = resolveListingGenres(chainGenres, metadata.genre);
+    if (JSON.stringify(genres) !== JSON.stringify(listing.genres || [])) {
+      update.genres = genres.length ? genres : FieldValue.delete();
+    }
     if (Object.keys(update).length) t.update(bookRef, update);
     return metadata;
   });
