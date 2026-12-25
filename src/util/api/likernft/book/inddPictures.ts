@@ -17,7 +17,8 @@ export async function judgeInddPictures(
     event: 'indd_pictures',
     errorCode: 'INDD_PICTURES_FAILED',
     model: getInddPicturesModel(),
-    maxOutputTokens: 8192,
+    // Its thinking counts too, up to 4700 for the pages tried.
+    maxOutputTokens: 16384,
     request: (rules, { PartMediaResolutionLevel }) => ({
       contents: [{
         role: 'user',

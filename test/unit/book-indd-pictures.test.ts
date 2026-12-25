@@ -62,7 +62,7 @@ describe('indd picture judgement', () => {
     });
     expect(list.text.split('\n').map((line) => JSON.parse(line))).toEqual(ITEMS);
     expect(config.systemInstruction).toBe(PICTURE_PROMPT);
-    expect(config.maxOutputTokens).toBe(8192);
+    expect(config.maxOutputTokens).toBe(16384);
     expect(config.responseMimeType).toBe('application/json');
     expect(config.responseSchema).toMatchObject({
       type: 'OBJECT', properties: { pictures: { type: 'ARRAY', items: { type: 'OBJECT' } } },
