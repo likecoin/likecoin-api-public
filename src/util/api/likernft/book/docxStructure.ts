@@ -1,7 +1,7 @@
-import type { Schema, Type as SchemaType } from '@google/genai' with { 'resolution-mode': 'import' };
 import type { KnownHeading, ParaInfo, StructureLabel } from '@likecoin/docx-to-epub/rules' with { 'resolution-mode': 'import' };
 
 import { getVertexGenAIClient } from '../../../vertexAI';
+import { toVertexSchema } from '../../../vertexSchema';
 import { ToolFailureError } from '../../tools/quota';
 import { DOCX_TOOLS_MODEL } from '../../../../../config/config';
 
@@ -10,25 +10,6 @@ export type DocxParagraphInput = Omit<ParaInfo, 'styleId'>;
 // The proxy in front cuts a request at about 60 seconds with a reply that carries no CORS headers,
 // so the model call gives up first and the caller gets a readable, refundable failure.
 export const DOCX_STRUCTURE_TIMEOUT_MS = 45 * 1000;
-
-// STRUCTURE_RESPONSE_SCHEMA is plain OpenAPI with lowercase type names,
-// while the SDK declares them as its `Type` enum.
-function toVertexSchema(
-  {
-    type, properties, items, ...rest
-  }: any,
-  Type: typeof SchemaType,
-): Schema {
-  return {
-    ...rest,
-    type: Type[type.toUpperCase() as keyof typeof SchemaType],
-    ...(properties && {
-      properties: Object.fromEntries(Object.entries(properties)
-        .map(([key, value]) => [key, toVertexSchema(value, Type)])),
-    }),
-    ...(items && { items: toVertexSchema(items, Type) }),
-  };
-}
 
 export function getDocxStructureModel(): string {
   // The deployed config.js overrides the repo one,

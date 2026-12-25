@@ -34,7 +34,7 @@
     "@google-cloud/pubsub": "^5.2.0",
     "@google-cloud/storage": "^7.16.0",
     "@google/genai": "^2.13.0",
-    "@likecoin/docx-to-epub": "^0.6.0",
+    "@likecoin/docx-to-epub": "https://raw.githubusercontent.com/edmondyu/docx-to-epub/60c3614f5885acf914dd6d84a04d67977d8faf36/docx-to-epub-0.7.0-idml.14-1c31873.tgz",
     "@likecoin/edm": "^10.3.2",
     "@likecoin/iscn-js": "^0.6.9",
     "@magic-sdk/admin": "^2.4.1",
