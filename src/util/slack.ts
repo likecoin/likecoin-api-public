@@ -380,8 +380,8 @@ export async function sendNFTBookApprovalUpdateSlackNotification({
 
 // Even if every character is escaped, two of these fit a section block's 3,000-character limit
 const SALES_TEXT_MAX_LENGTH = 200;
-// Slack rejects a message with more than 50 blocks
-const SALES_MAX_ITEM_BLOCKS = 20;
+// Keeps an order within Slack's limits of 50 blocks and 40,000 characters of text
+const SALES_MAX_ITEM_BLOCKS = 15;
 
 // Truncates before escaping, so that an entity is never cut in half
 function formatSalesText(text: string | null | undefined): string {
@@ -399,7 +399,8 @@ function getSalesMrkdwn(text: string) {
   return { type: 'mrkdwn', text, verbatim: true };
 }
 
-function getSalesBlocks({
+// Screen readers and previews use only `text`, so it repeats every detail in the blocks
+function getSalesMessage({
   title,
   items,
   fields,
@@ -410,15 +411,20 @@ function getSalesBlocks({
   fields: [label: string, value: string | null | undefined][];
   paymentLink: string;
 }) {
-  return [
-    {
-      type: 'header',
-      text: { type: 'plain_text', text: `${title}${IS_TESTNET ? ' (testnet)' : ''}` },
-    },
+  const heading = `${title}${IS_TESTNET ? ' (testnet)' : ''}`;
+  const fieldEntries = fields.map(([label, value]) => ({ label, value: formatSalesText(value) }));
+  const text = [
+    heading,
+    ...items,
+    ...fieldEntries.map(({ label, value }) => `${label}: ${value}`),
+    `<${paymentLink}|View Payment>`,
+  ].join('\n');
+  const blocks = [
+    { type: 'header', text: { type: 'plain_text', text: heading } },
     ...items.map((item) => ({ type: 'section', text: getSalesMrkdwn(item) })),
     {
       type: 'section',
-      fields: fields.map(([label, value]) => getSalesMrkdwn(`*${label}*\n${formatSalesText(value)}`)),
+      fields: fieldEntries.map(({ label, value }) => getSalesMrkdwn(`*${label}*\n${value}`)),
     },
     {
       type: 'actions',
@@ -429,6 +435,7 @@ function getSalesBlocks({
       }],
     },
   ];
+  return { text, blocks };
 }
 
 async function postSalesNotification({
@@ -487,8 +494,7 @@ export async function sendNFTBookSalesSlackNotification({
     const classLink = getBook3NFTClassPageURL({ classId });
     const paymentLink = getNFTBookStoreSendPageURL(classId, paymentId);
     await postSalesNotification({
-      text: `📖 Book sale: ${formatSalesText(bookName)} · ${priceWithCurrency}`,
-      blocks: getSalesBlocks({
+      ...getSalesMessage({
         title: '📖 Book Sale',
         items: [`*<${classLink}|${formatSalesText(bookName)}>*`],
         fields: [
@@ -562,13 +568,8 @@ export async function sendMerchSalesSlackNotification({
       ].filter(Boolean).join(' · ');
       return `*<${getBook3NFTClassPageURL({ classId })}|${formatSalesText(productName)}>*\n${details}`;
     });
-    const itemSummary = [
-      ...visibleItems.map((i) => `${formatSalesText(i.productName)} × ${i.quantity}`),
-      hiddenItemsText,
-    ].filter(Boolean).join(', ');
     await postSalesNotification({
-      text: `🛍️ Merch sale: ${itemSummary} · ${totalWithCurrency}`,
-      blocks: getSalesBlocks({
+      ...getSalesMessage({
         title: '🛍️ Merch Sale',
         items: [...itemTexts, hiddenItemsText].filter(Boolean),
         fields: [

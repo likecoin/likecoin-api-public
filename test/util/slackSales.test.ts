@@ -100,7 +100,6 @@ describe('book sales notifications', () => {
   it('posts the sale with liker-land-bot', async () => {
     await sendNFTBookSalesSlackNotification(bookSale);
     const message = getBotMessage();
-    expect(message.text).toBe('📖 Book sale: Book A · 10 USD');
     expect(message.blocks[0].text.text).toBe('📖 Book Sale (testnet)');
     expect(getSectionTexts(message)).toEqual([
       expect.stringMatching(/^\*<https:.*\/store\/book-a\??\|Book A>\*$/),
@@ -112,6 +111,15 @@ describe('book sales notifications', () => {
       '*Buyer*\nbuyer@example.com',
     ]);
     expect(getButton(message).url).toContain('/my-books/send/book-a/?payment_id=cart_1');
+    expect(message.text.split('\n')).toEqual([
+      '📖 Book Sale (testnet)',
+      ...getSectionTexts(message),
+      'Edition: Standard',
+      'Amount: 10 USD',
+      'Channel: liker_land',
+      'Buyer: buyer@example.com',
+      `<${getButton(message).url}|View Payment>`,
+    ]);
   });
 
   it('escapes external text', async () => {
@@ -132,7 +140,6 @@ describe('merch sales notifications', () => {
   it('posts a single-item order with liker-land-bot', async () => {
     await sendMerchSalesSlackNotification(merchOrder);
     const message = getBotMessage();
-    expect(message.text).toBe('🛍️ Merch sale: Merch A × 2 · 526.00 USD');
     expect(message.blocks[0].text.text).toBe('🛍️ Merch Sale (testnet)');
     const [item] = getSectionTexts(message);
     expect(item).toMatch(/^\*<https:.*\/store\/merch-a\??\|Merch A>\*\n/);
@@ -146,6 +153,16 @@ describe('merch sales notifications', () => {
       '*Buyer*\nbuyer@example.com',
     ]);
     expect(getButton(message).url).toContain('/payments/pi_1');
+    expect(message.text.split('\n')).toEqual([
+      '🛍️ Merch Sale (testnet)',
+      ...item.split('\n'),
+      'Total: 526.00 USD',
+      'Shipping: 10.00 USD',
+      'Ship to: HK',
+      'Channel: liker_land',
+      'Buyer: buyer@example.com',
+      `<${getButton(message).url}|View Payment>`,
+    ]);
   });
 
   it('lists every item of an order in one message', async () => {
@@ -163,9 +180,9 @@ describe('merch sales notifications', () => {
       ],
     });
     const message = getBotMessage();
-    expect(message.text).toContain('Merch A × 2, Merch B × 1');
     const items = getSectionTexts(message);
     expect(items).toHaveLength(2);
+    items.forEach((item) => expect(message.text).toContain(item));
     expect(items[0]).toContain('List price · 2 × 258 USD · Member price');
     expect(items[1]).toContain('Blue · 1 × 100 USD · <');
   });
@@ -184,7 +201,7 @@ describe('merch sales notifications', () => {
     const items = getSectionTexts(message);
     items.forEach((text) => expect(text.length).toBeLessThanOrEqual(3000));
     expect(items[0]).toContain('&amp;…>');
-    expect(items.at(-1)).toBe('…and 40 more');
+    expect(items.at(-1)).toBe('…and 45 more');
     expect(message.text.length).toBeLessThanOrEqual(40000);
   });
 
