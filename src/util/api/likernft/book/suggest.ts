@@ -172,11 +172,12 @@ export async function suggestBookMetadata({
   }
   // responseSchema does not guarantee parseable output: hitting maxOutputTokens
   // truncates the JSON mid-string, so surface that instead of a bare SyntaxError.
+  // Leave the text out: it derives from the book content in the request.
   let parsed: any;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error(`BOOK_METADATA_SUGGEST_FAILED: unparseable model response: ${text.slice(0, 200)}`);
+    throw new Error(`BOOK_METADATA_SUGGEST_FAILED: unparseable model response (${text.length} characters)`);
   }
   const genre = BOOK_CATEGORY_VALUES.find((value) => value === parsed.genre) || 'Other';
   const keywords = snapKeywordsToVocabulary(
