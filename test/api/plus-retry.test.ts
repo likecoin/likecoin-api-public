@@ -75,10 +75,11 @@ describe('POST /plus/retry', () => {
   });
 
   it.each([
-    [402, 'authentication_required'],
-    [400, 'invoice_payment_intent_requires_action'],
-  ])('returns 402 when authentication is required (%i %s)', async (statusCode, code) => {
-    mockPay.mockRejectedValue(stripeError(statusCode, code));
+    [402, 'authentication_required', undefined],
+    [402, 'card_declined', 'authentication_required'],
+    [400, 'invoice_payment_intent_requires_action', undefined],
+  ])('returns 402 when authentication is required (%i %s %s)', async (statusCode, code, declineCode) => {
+    mockPay.mockRejectedValue(stripeError(statusCode, code, declineCode));
     const res = await retry();
     expect(res.status).toBe(402);
     expect(res.data).toBe('PAYMENT_AUTHENTICATION_REQUIRED');

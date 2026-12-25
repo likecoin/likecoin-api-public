@@ -26,7 +26,9 @@ export async function retryPlusOpenInvoice(subscriptionId: string): Promise<void
     // API key, permission and connection errors must stay 5xx.
     if (
       error instanceof Stripe.errors.StripeError
-      && AUTHENTICATION_REQUIRED_CODES.includes(error.code || '')
+      && [error.code, error.decline_code].some(
+        (code) => code && AUTHENTICATION_REQUIRED_CODES.includes(code),
+      )
     ) {
       throw new ValidationError('PAYMENT_AUTHENTICATION_REQUIRED', 402);
     }
@@ -34,7 +36,7 @@ export async function retryPlusOpenInvoice(subscriptionId: string): Promise<void
       throw new ValidationError('PAYMENT_DECLINED', 402);
     }
     // Stripe may settle or void the invoice after it was listed,
-    // and that rejection carries no error code, so check the status instead.
+    // so the latest status decides whether the rejection is a real failure.
     if (error instanceof Stripe.errors.StripeInvalidRequestError) {
       const status = await stripe.invoices.retrieve(invoice.id)
         .then((latestInvoice) => latestInvoice.status)
