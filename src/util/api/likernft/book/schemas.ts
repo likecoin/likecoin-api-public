@@ -972,7 +972,8 @@ export type DocxStructureBody = z.infer<typeof DocxStructureBodySchema>;
 // One page of a book: its picture with a number on each item, and the items by those numbers.
 export const InddPicturesBodySchema = z.object({
   // A JPEG in base64, whose first bytes are always these.
-  image: z.string().max(900 * 1024).regex(/^\/9j\/[A-Za-z0-9+/]+={0,2}$/),
+  image: z.string().max(900 * 1024).regex(/^\/9j\/[A-Za-z0-9+/]+={0,2}$/)
+    .refine((s) => s.length % 4 === 0, 'Incomplete base64'),
   items: z.array(z.object({
     id: z.string().regex(/^[PT]\d{1,3}$/),
     kind: z.enum(['picture', 'drawing', 'table', 'text']),

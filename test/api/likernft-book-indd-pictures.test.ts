@@ -49,6 +49,8 @@ describe('POST /likernft/book/indd/pictures', () => {
   it.each([
     ['no items', { image: IMAGE, items: [] }],
     ['another kind of file', { image: 'iVBORw0KGgo=', items: [ITEM] }],
+    ['a picture cut short', { image: '/9j/A', items: [ITEM] }],
+    ['a picture with padding to spare', { image: '/9j/AAAA==', items: [ITEM] }],
     ['a picture that is not base64', { image: '/9j/<x>', items: [ITEM] }],
     ['an unknown item number', { image: IMAGE, items: [{ ...ITEM, id: 'X1' }] }],
     ['an item number twice', { image: IMAGE, items: [ITEM, ITEM] }],
