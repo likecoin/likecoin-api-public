@@ -34,7 +34,7 @@
     "@google-cloud/pubsub": "^5.2.0",
     "@google-cloud/storage": "^7.16.0",
     "@google/genai": "^2.13.0",
-    "@likecoin/docx-to-epub": "https://raw.githubusercontent.com/edmondyu/docx-to-epub/2e5bd88fb5b938b789fb8553848220724154133f/docx-to-epub-0.7.0-idml.18-5989123.tgz",
+    "@likecoin/docx-to-epub": "https://raw.githubusercontent.com/edmondyu/docx-to-epub/12aef11f3ccefeeca7a8fd7711d48e34edc3198b/docx-to-epub-0.7.0-idml.30-2100add.tgz",
     "@likecoin/edm": "^10.3.2",
     "@likecoin/iscn-js": "^0.6.9",
     "@magic-sdk/admin": "^2.4.1",
