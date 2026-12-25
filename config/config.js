@@ -75,8 +75,8 @@ config.ARWEAVE_SPONSORED_DAILY_UPLOAD_LIMIT = 20;
 config.ARWEAVE_SPONSORED_DAILY_BYTES_LIMIT = 200 * 1024 * 1024; // 200MB
 // Free AI tools share one per-wallet daily usage map, separate from upload quota.
 // docxParagraphs: about four books of 7,000 paragraphs. docxReviews: requests for a manual check.
-// inddPages: about five books of 40 pages with pictures to judge.
-config.TOOL_DAILY_LIMITS = { docxParagraphs: 30000, docxReviews: 5, inddPages: 200 };
+// inddPages: about fifty books of 40 pages with pictures to judge.
+config.TOOL_DAILY_LIMITS = { docxParagraphs: 30000, docxReviews: 5, inddPages: 2000 };
 // Irys retired its Arweave node: keep open-tier uploads in GCS only.
 config.ARWEAVE_UPLOAD_DISABLED = process.env.ARWEAVE_UPLOAD_DISABLED === 'true';
 // Cloud KMS cryptoKey resource name used to wrap content keys at rest in
