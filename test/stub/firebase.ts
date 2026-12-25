@@ -33,10 +33,14 @@ export const FIELD_VALUE_DELETE = Symbol('__FIELD_VALUE_DELETE__');
 
 const INCREMENT_AMOUNT = Symbol('__INCREMENT_AMOUNT__');
 
-function resolveIncrement(value: any, current?: unknown): unknown {
-  const amount = value?.[INCREMENT_AMOUNT];
-  if (amount === undefined) return value;
-  return (typeof current === 'number' ? current : 0) + amount;
+// Recurses into maps, where real callers nest increments too.
+function resolveIncrement(value: any, current?: any): unknown {
+  if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  const amount = value[INCREMENT_AMOUNT];
+  if (amount !== undefined) return (typeof current === 'number' ? current : 0) + amount;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, resolveIncrement(item, current?.[key])]),
+  );
 }
 
 // Mock firebase-admin types
