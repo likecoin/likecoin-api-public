@@ -34,6 +34,11 @@ import { chunkISBNLookupCandidates } from './isbn';
 import { updateListingWithChainMetadata } from './manualMetadata';
 import { PENDING_METADATA_FIELDS, updateListingWithPendingMetadata } from './pendingMetadata';
 import {
+  getContributorsFromMetadata,
+  getGenresFromMetadata,
+  type BookContributorEntry,
+} from './classification';
+import {
   getListingFlagOverridesForReviewAction,
   reviewBookListingContent,
 } from './complianceReview';
@@ -116,6 +121,8 @@ export interface NFTClassData {
   isbn?: string;
   thumbnailUrl?: string;
   genre?: string;
+  genres?: string[];
+  contributors?: BookContributorEntry[];
   contentFingerprints?: string[];
   sameAs?: string[];
   potentialAction?: { '@type'?: string; target?: unknown[] };
@@ -369,6 +376,8 @@ export async function newNftBookInfo(
     usageInfo,
     isbn,
     genre,
+    genres,
+    contributors,
     hasPart,
 
     image,
@@ -469,6 +478,8 @@ export async function newNftBookInfo(
   if (usageInfo) payload.usageInfo = usageInfo;
   if (isbn) payload.isbn = isbn;
   if (genre) payload.genre = genre;
+  if (genres?.length) payload.genres = genres;
+  if (contributors?.length) payload.contributors = contributors;
   if (successUrl) payload.successUrl = successUrl;
   if (cancelUrl) payload.cancelUrl = cancelUrl;
   if (moderatorWallets) payload.moderatorWallets = moderatorWallets;
@@ -591,6 +602,7 @@ export async function syncNFTBookInfoWithISCN(classId) {
     hasPart,
     recordTimestamp,
   } = metadata as NFTClassData;
+  const contributors = getContributorsFromMetadata(metadata.contributors);
   const previewContent = getPreviewContentFromHasPart(hasPart);
   const {
     prices = [],
@@ -612,6 +624,7 @@ export async function syncNFTBookInfoWithISCN(classId) {
   if (publisher) payload.publisher = publisher;
   if (usageInfo) payload.usageInfo = usageInfo;
   if (image) payload.image = image;
+  payload.contributors = contributors.length ? contributors : FieldValue.delete();
   const listingMetadata = await updateListingWithChainMetadata(
     classId,
     { name, alternativeHeadline, isbn },
@@ -620,6 +633,7 @@ export async function syncNFTBookInfoWithISCN(classId) {
   const pendingMetadata = await updateListingWithPendingMetadata(
     classId,
     { genre, keywords, recordTimestamp },
+    getGenresFromMetadata(metadata),
   );
   await updateStripeProductsFromListing(classId, bookInfo, {
     name: listingMetadata.name, description, image, thumbnailUrl,
@@ -810,7 +824,10 @@ export async function updateNftBookInfo(classId: string, {
     .forEach(([key, value]) => {
       if (value !== undefined) payload[key] = value ?? FieldValue.delete();
     });
-  if (genre !== undefined) payload.genre = genre;
+  if (genre !== undefined) {
+    payload.genre = genre;
+    payload.genres = [genre];
+  }
   if (keywords !== undefined) payload.keywords = keywords.length ? keywords : FieldValue.delete();
   const pendingFields = PENDING_METADATA_FIELDS.filter((f) => payload[f] !== undefined);
   if (pendingFields.length) {

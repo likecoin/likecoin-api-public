@@ -623,6 +623,12 @@ export const NFTBookListingInfoFilteredSchema = z.object({
   isbn: z.string().optional(),
   publisher: BookContributorSchema.optional(),
   genre: z.string().optional(),
+  genres: z.array(z.string()).optional(),
+  contributors: z.array(z.object({
+    name: z.string(),
+    role: z.string(),
+    description: z.string().optional(),
+  })).optional(),
   timestamp: z.number().optional(),
   isHidden: z.boolean().optional(),
   isPendingReview: z.boolean().optional(),
@@ -943,3 +949,12 @@ export const BookMetadataSuggestBodySchema = z.object({
 });
 
 export type BookMetadataSuggestBody = z.infer<typeof BookMetadataSuggestBodySchema>;
+
+export const BookPeopleSuggestQuerySchema = z.object({
+  type: z.enum(['author', 'publisher']),
+  q: z.string().trim().min(1).max(100),
+  limit: z.coerce.number().int().min(1).max(20)
+    .default(8),
+});
+
+export type BookPeopleSuggestQuery = z.infer<typeof BookPeopleSuggestQuerySchema>;
