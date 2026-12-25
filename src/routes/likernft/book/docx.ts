@@ -11,6 +11,7 @@ import {
   getDocxStructureModel,
   suggestDocxStructure,
 } from '../../../util/api/likernft/book/docxStructure';
+import { withToolOutcomeLog } from '../../../util/api/tools/outcome';
 import { withReservedToolQuota } from '../../../util/api/tools/quota';
 
 const router = Router();
@@ -31,33 +32,15 @@ router.post(
   async (req, res, next) => {
     const { wallet } = req.user;
     const { paragraphs, headings } = req.body as DocxStructureBody;
-    const startTime = Date.now();
-    // Never log paragraph text or error messages: a JSON SyntaxError quotes the model reply.
-    const logOutcome = (outcome: Record<string, unknown>) => {
-      // eslint-disable-next-line no-console
-      console.log(JSON.stringify({
-        event: 'docx_structure',
-        wallet,
-        model: getDocxStructureModel(),
-        paragraphs: paragraphs.length,
-        durationMs: Date.now() - startTime,
-        ...outcome,
-      }));
-    };
     try {
-      const result = await withReservedToolQuota(
-        wallet,
-        'docxParagraphs',
-        paragraphs.length,
-        () => suggestDocxStructure(paragraphs, headings),
-      );
-      logOutcome({ status: 200, labels: result.labels.length });
-      res.json(result);
+      res.json(await withToolOutcomeLog(
+        {
+          event: 'docx_structure', wallet, model: getDocxStructureModel(), paragraphs: paragraphs.length,
+        },
+        () => withReservedToolQuota(wallet, 'docxParagraphs', paragraphs.length, () => suggestDocxStructure(paragraphs, headings)),
+        ({ labels }) => ({ labels: labels.length }),
+      ));
     } catch (err) {
-      const { status = 500, name, cause } = err as {
-        status?: number; name?: string; cause?: Error;
-      };
-      logOutcome({ status, error: name, cause: cause?.name });
       next(err);
     }
   },

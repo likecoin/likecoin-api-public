@@ -1033,3 +1033,21 @@ export const DocxReviewBodySchema = z.object({
 export type DocxReviewBody = z.infer<typeof DocxReviewBodySchema>;
 
 export const DocxReviewLinkBodySchema = z.object({ token: z.string().min(1).max(100) });
+
+// One page of a book: its picture with a number on each item, and the items by those numbers.
+export const InddPicturesBodySchema = z.object({
+  // A JPEG in base64, whose first bytes are always these.
+  image: z.string().max(900 * 1024).regex(/^\/9j\/[A-Za-z0-9+/]+={0,2}$/)
+    .refine((s) => s.length % 4 === 0, 'Incomplete base64'),
+  items: z.array(z.object({
+    id: z.string().regex(/^[PT]\d{1,3}$/),
+    kind: z.enum(['picture', 'drawing', 'table', 'text']),
+    place: z.string().regex(/^-?\d{1,3}(,-?\d{1,3}){3}$/),
+    share: z.number().min(0).max(2),
+    repeats: z.number().int().positive().optional(),
+    text: z.string().refine((s) => Array.from(s).length <= 200, 'Too long').optional(),
+  })).min(1).max(200)
+    .refine((items) => new Set(items.map(({ id }) => id)).size === items.length, 'Duplicated id'),
+});
+
+export type InddPicturesBody = z.infer<typeof InddPicturesBodySchema>;
