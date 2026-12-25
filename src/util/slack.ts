@@ -14,6 +14,7 @@ import {
   NFT_BOOK_TEXT_DEFAULT_LOCALE,
 } from '../constant';
 import {
+  LIKER_LAND_SLACK_BOT_TOKEN,
   NFT_BOOK_LISTING_HELD_MENTION_SLACK_USER_IDS,
   NFT_BOOK_LISTING_NOTIFICATION_CHANNEL_ID,
   NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID,
@@ -79,6 +80,12 @@ const IS_LISTING_NOTIFICATION_ENABLED = !!(
   PUBLISHING_SLACK_BOT_TOKEN && NFT_BOOK_LISTING_NOTIFICATION_CHANNEL_ID
 );
 
+// Slack certainly did not post the message, so sending it another way cannot duplicate it
+class SlackMessageRejectedError extends Error {}
+
+// Slack may raise these after it has already posted the message
+const SLACK_AMBIGUOUS_ERRORS = ['fatal_error', 'internal_error'];
+
 // chat.postMessage answers HTTP 200 even on failure, so check `ok` and throw.
 // Callers await this before replying to slash commands, which Slack cuts off at 3s.
 async function postSlackBotMessage({
@@ -110,9 +117,18 @@ async function postSlackBotMessage({
   } catch (err) {
     // Axios errors carry the request config, so rethrow without the token header
     const { code, response } = err as { code?: string; response?: { status?: number } };
-    throw new Error(`Slack chat.postMessage request failed: ${response?.status || code || 'unknown'}`);
+    const status = response?.status;
+    const message = `Slack chat.postMessage request failed: ${status || code || 'unknown'}`;
+    if (status && status >= 400 && status < 500) throw new SlackMessageRejectedError(message);
+    throw new Error(message);
   }
-  if (!data?.ok) throw new Error(`Slack chat.postMessage failed: ${data?.error}`);
+  if (!data?.ok) {
+    const message = `Slack chat.postMessage failed: ${data?.error}`;
+    if (data?.error && !SLACK_AMBIGUOUS_ERRORS.includes(data.error)) {
+      throw new SlackMessageRejectedError(message);
+    }
+    throw new Error(message);
+  }
   return data.ts;
 }
 
@@ -362,6 +378,92 @@ export async function sendNFTBookApprovalUpdateSlackNotification({
   }
 }
 
+// Even if every character is escaped, two of these fit a section block's 3,000-character limit
+const SALES_TEXT_MAX_LENGTH = 200;
+// Slack rejects a message with more than 50 blocks
+const SALES_MAX_ITEM_BLOCKS = 20;
+
+// Truncates before escaping, so that an entity is never cut in half
+function formatSalesText(text: string | null | undefined): string {
+  const characters = [...(text || '').replace(/\s+/g, ' ').trim()];
+  if (!characters.length) return 'N/A';
+  return escapeSlackText(
+    characters.length > SALES_TEXT_MAX_LENGTH
+      ? `${characters.slice(0, SALES_TEXT_MAX_LENGTH - 1).join('')}…`
+      : characters.join(''),
+  );
+}
+
+// Without `verbatim`, Slack turns a bare `@channel` in a block into a mention
+function getSalesMrkdwn(text: string) {
+  return { type: 'mrkdwn', text, verbatim: true };
+}
+
+function getSalesBlocks({
+  title,
+  items,
+  fields,
+  paymentLink,
+}: {
+  title: string;
+  items: string[];
+  fields: [label: string, value: string | null | undefined][];
+  paymentLink: string;
+}) {
+  return [
+    {
+      type: 'header',
+      text: { type: 'plain_text', text: `${title}${IS_TESTNET ? ' (testnet)' : ''}` },
+    },
+    ...items.map((item) => ({ type: 'section', text: getSalesMrkdwn(item) })),
+    {
+      type: 'section',
+      fields: fields.map(([label, value]) => getSalesMrkdwn(`*${label}*\n${formatSalesText(value)}`)),
+    },
+    {
+      type: 'actions',
+      elements: [{
+        type: 'button',
+        text: { type: 'plain_text', text: 'View Payment' },
+        url: paymentLink,
+      }],
+    },
+  ];
+}
+
+async function postSalesNotification({
+  text,
+  blocks,
+  webhookPayload,
+}: {
+  text: string;
+  blocks: unknown[];
+  webhookPayload: Record<string, unknown>;
+}) {
+  if (LIKER_LAND_SLACK_BOT_TOKEN && NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID) {
+    try {
+      await postSlackBotMessage({
+        channel: NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID,
+        text,
+        blocks,
+        token: LIKER_LAND_SLACK_BOT_TOKEN,
+      });
+      return;
+    } catch (err) {
+      // After a timeout or a 5xx the message may be in the channel already,
+      // so only a definite rejection goes on to the webhook.
+      if (!(err instanceof SlackMessageRejectedError)) throw err;
+      // eslint-disable-next-line no-console
+      console.error(`Sales Slack notification falls back to the webhook: ${err.message}`);
+    }
+  }
+  if (!NFT_BOOK_SALES_NOTIFICATION_WEBHOOK) return;
+  await axios.post(NFT_BOOK_SALES_NOTIFICATION_WEBHOOK, {
+    network: IS_TESTNET ? 'testnet' : 'mainnet',
+    ...webhookPayload,
+  }, { timeout: SLACK_WEBHOOK_TIMEOUT_MS });
+}
+
 export async function sendNFTBookSalesSlackNotification({
   classId = '',
   bookName,
@@ -432,39 +534,50 @@ export async function sendMerchSalesSlackNotification({
   from?: string;
 }) {
   try {
-    const itemLines = items.map(({
+    const visibleItems = items.slice(0, SALES_MAX_ITEM_BLOCKS);
+    const hiddenItemsText = items.length > visibleItems.length
+      ? `…and ${items.length - visibleItems.length} more`
+      : '';
+    const itemTexts = visibleItems.map(({
       classId, productName, priceName, quantity, unitPriceWithCurrency, isPlusPrice,
     }) => {
-      const productLink = getBook3NFTClassPageURL({ classId });
-      const ordersLink = getNFTBookStoreClassPageURL(classId);
-      return `• <${productLink}|${escapeSlackText(productName)}> (${escapeSlackText(priceName)}): ${quantity} × ${unitPriceWithCurrency}${isPlusPrice ? ' (member price)' : ''} · <${ordersLink}|Orders>`;
+      const details = [
+        formatSalesText(priceName),
+        `${quantity} × ${unitPriceWithCurrency}`,
+        isPlusPrice ? 'Member price' : '',
+        `<${getNFTBookStoreClassPageURL(classId)}|Orders>`,
+      ].filter(Boolean).join(' · ');
+      return `*<${getBook3NFTClassPageURL({ classId })}|${formatSalesText(productName)}>*\n${details}`;
     });
-    const shippingText = shippingCostWithCurrency ? ` incl. ${shippingCostWithCurrency} shipping` : '';
-    const paymentLink = getStripePaymentDashboardURL(paymentIntentId, paymentId);
-    const text = [
-      `🛍️ *Merch Sales Notification*${IS_TESTNET ? ' (testnet)' : ''}`,
-      ...itemLines,
-      `Total *${totalWithCurrency}*${shippingText}, shipping to ${shippingCountry || 'N/A'}`,
-      `Buyer: ${escapeSlackText(email || 'N/A')}${from ? ` · Channel: ${escapeSlackText(from)}` : ''}`,
-      `Payment: <${paymentLink}|${paymentId}>`,
-    ].join('\n');
-    if (PUBLISHING_SLACK_BOT_TOKEN && NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID) {
-      await postSlackBotMessage({ channel: NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID, text });
-      return;
-    }
-    // Without the bot channel, keep reporting through the book webhook so no sale goes unannounced.
-    if (!NFT_BOOK_SALES_NOTIFICATION_WEBHOOK) return;
-    await axios.post(NFT_BOOK_SALES_NOTIFICATION_WEBHOOK, {
-      network: IS_TESTNET ? 'testnet' : 'mainnet',
-      className: `🛍️ Merch: ${items.map((i) => `${i.productName} × ${i.quantity}`).join(', ')}`,
-      classLink: getBook3NFTClassPageURL({ classId: items[0].classId }),
-      email: email || 'N/A',
-      paymentLink: getNFTBookStoreClassPageURL(items[0].classId),
-      priceName: items.map((i) => i.priceName).join(', '),
-      priceWithCurrency: totalWithCurrency,
-      method: 'Fiat',
-      from,
-    }, { timeout: SLACK_WEBHOOK_TIMEOUT_MS });
+    const itemSummary = [
+      ...visibleItems.map((i) => `${formatSalesText(i.productName)} × ${i.quantity}`),
+      hiddenItemsText,
+    ].filter(Boolean).join(', ');
+    await postSalesNotification({
+      text: `🛍️ Merch sale: ${itemSummary} · ${totalWithCurrency}`,
+      blocks: getSalesBlocks({
+        title: '🛍️ Merch Sale',
+        items: [...itemTexts, hiddenItemsText].filter(Boolean),
+        fields: [
+          ['Total', totalWithCurrency],
+          ['Shipping', shippingCostWithCurrency],
+          ['Ship to', shippingCountry],
+          ['Channel', from],
+          ['Buyer', email],
+        ],
+        paymentLink: getStripePaymentDashboardURL(paymentIntentId, paymentId),
+      }),
+      webhookPayload: {
+        className: `🛍️ Merch: ${items.map((i) => `${i.productName} × ${i.quantity}`).join(', ')}`,
+        classLink: getBook3NFTClassPageURL({ classId: items[0].classId }),
+        email: email || 'N/A',
+        paymentLink: getNFTBookStoreClassPageURL(items[0].classId),
+        priceName: items.map((i) => i.priceName).join(', '),
+        priceWithCurrency: totalWithCurrency,
+        method: 'Fiat',
+        from,
+      },
+    });
   } catch (err) {
     // Log the message only: an Axios error carries the webhook URL and buyer details in its config.
     // eslint-disable-next-line no-console
