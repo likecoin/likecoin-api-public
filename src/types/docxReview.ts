@@ -17,8 +17,6 @@ export interface DocxReviewData {
   request?: { title: string; author: string; email: string; message: string };
   // One for each email sent, as a retry may send another; only the emails hold the tokens.
   tokenHashes: string[];
-  // Set by hand to stop every link of this request.
-  isRevoked: boolean;
   downloads: { fileIndex: number; time: Timestamp }[];
   createdAt: Timestamp;
   sentAt?: Timestamp;

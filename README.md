@@ -40,10 +40,7 @@ Authors can hand a manuscript over to the team (`/likernft/book/docx/review`). I
 - `DOCX_REVIEW_BUCKET`: a private bucket that deletes objects after 90 days.
 - `FIRESTORE_DOCX_REVIEWS_ROOT`: the Firestore collection for the requests, with a TTL policy on `expireAt`.
 
-How it works:
-
-- The team gets an email with a link to each file. A link is good for 90 days and gives a download URL that lasts 10 minutes.
-- To revoke every link of a request, set `isRevoked` to `true` on its document in the `FIRESTORE_DOCX_REVIEWS_ROOT` collection. The document ID is the reference in the email's subject.
+The team gets an email with a link to each file. A link is good for 90 days and gives a download URL that lasts 10 minutes.
 
 ## Contributing
 

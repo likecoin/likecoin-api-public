@@ -243,7 +243,7 @@ describe('likernft/book/docx/review', () => {
     expect((await recordOf(id)).downloads).toMatchObject([{ fileIndex: 2 }]);
   });
 
-  it('gives none for a wrong token, another file, a revoked request, or after 90 days', async () => {
+  it('gives none for a wrong token, another file, or after 90 days', async () => {
     const id = await send();
     const token = tokenOf();
     const statusOf = async (path: string, body: object = { token }) => (
@@ -261,20 +261,7 @@ describe('likernft/book/docx/review', () => {
     } finally {
       vi.useRealTimers();
     }
-    await docxReviewCollection!.doc(id).update({ isRevoked: true });
-    expect(await statusOf(`/${id}/files/0/link`)).toBe(404);
     expect(store.sign).not.toHaveBeenCalled();
-  });
-
-  it('gives no link where the request is revoked while it is being made', async () => {
-    const id = await send();
-    store.sign.mockImplementationOnce(async () => {
-      await docxReviewCollection!.doc(id).update({ isRevoked: true });
-      return 'https://storage.example/signed';
-    });
-    const res = await call(`/${id}/files/0/link`, { token: tokenOf() }, null);
-    expect([res.status, res.data]).toEqual([404, 'DOCX_REVIEW_LINK_INVALID']);
-    expect((await recordOf(id)).downloads).toEqual([]);
   });
 
   it('opens an emailed link as a page that keeps the token out of the address', async () => {

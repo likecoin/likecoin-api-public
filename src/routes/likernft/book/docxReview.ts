@@ -103,7 +103,7 @@ fetch(location.pathname.replace(/\\/$/, '') + '/link', {
 }).then(async (res) => {
   if (res.status === 410) return say('連結已到期。');
   if (res.status === 429) return say('開啟次數太多，請稍後再試。');
-  if (res.status === 400 || res.status === 404) return say('連結無效或已撤銷。');
+  if (res.status === 400 || res.status === 404) return say('連結無效。');
   if (!res.ok) throw new Error();
   const { url } = await res.json();
   say('下載已開始。如要再次下載，請重新整理本頁。');

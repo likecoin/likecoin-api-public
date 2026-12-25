@@ -85,7 +85,6 @@ export async function createDocxReview(
     files,
     request,
     tokenHashes: [],
-    isRevoked: false,
     downloads: [],
     createdAt,
     expireAt: Timestamp.fromMillis(createdAt.toMillis() + RETENTION_MS),
@@ -149,29 +148,24 @@ export async function completeDocxReview(wallet: string, id: string): Promise<{ 
   return { id };
 }
 
-function openableFile(data: DocxReviewData | undefined, index: number, token: string) {
-  const file = data?.files[index];
-  // One answer for all of these, so that it tells nothing about which requests there are.
-  if (!data || !file || data.isRevoked || !data.tokenHashes.includes(hashOf(token))) {
-    throw new ValidationError('DOCX_REVIEW_LINK_INVALID', 404);
-  }
-  if (Date.now() > data.expireAt.toMillis()) {
-    throw new ValidationError('DOCX_REVIEW_EXPIRED', 410);
-  }
-  return { data, file };
-}
-
 export async function openDocxReviewFile(
   id: string,
   index: number,
   token: string,
 ): Promise<{ url: string }> {
   const ref = reviewRef(id);
-  const { file } = openableFile((await ref.get()).data(), index, token);
+  const data = (await ref.get()).data();
+  const file = data?.files[index];
+  // One answer for all of these, so that it tells nothing about which requests there are.
+  if (!data || !file || !data.tokenHashes.includes(hashOf(token))) {
+    throw new ValidationError('DOCX_REVIEW_LINK_INVALID', 404);
+  }
+  if (Date.now() > data.expireAt.toMillis()) {
+    throw new ValidationError('DOCX_REVIEW_EXPIRED', 410);
+  }
   const url = await getDocxReviewDownloadUrl(objectPathOf(id, index, file), file.name);
   await db.runTransaction(async (t) => {
-    // Again: the request may have been revoked while the URL was being signed.
-    const { data: { downloads } } = openableFile((await t.get(ref)).data(), index, token);
+    const { downloads } = (await t.get(ref)).data() as DocxReviewData;
     t.update(ref, {
       downloads: [...downloads, { fileIndex: index, time: Timestamp.now() }]
         .slice(-MAX_DOWNLOADS_KEPT),
