@@ -150,14 +150,46 @@ describe('invoice rules', () => {
     expect(amountOf(yearly(1.15))).toBe(34);
   });
 
+  const startingAt = (id: string, start: string, overrides = {}) => monthly(6.2, {
+    'Invoice ID': id, 'Period Start Date': start, Date: start, ...overrides,
+  });
+  // The shape the webhook writes for a period nobody was charged for.
+  const uncharged = {
+    Price: 0, 'Balance Tx Amount': undefined, 'Stripe Fee': undefined, 'Net Profit': 0,
+  };
+  const NOV = '2026-11-08T00:00:00.000Z';
+  const DEC = '2026-12-08T00:00:00.000Z';
+
   it('skips the trial and a fully discounted period, then takes the earliest paid invoice', () => {
-    const free = monthly(0, { 'Balance Tx Amount': 0, 'Stripe Fee': 0 });
-    const first = monthly(6.2, { 'Invoice ID': 'in_first', Date: '2026-11-08T00:00:00.000Z' });
-    const renewal = monthly(6.2, { 'Invoice ID': 'in_renewal', Date: '2026-12-08T00:00:00.000Z' });
+    const free = startingAt('in_free', '2026-10-08T00:00:00.000Z', uncharged);
+    const first = startingAt('in_first', NOV);
+    const renewal = startingAt('in_renewal', DEC);
     expect(pickPayableInvoice([renewal, trial(), free, first])).toEqual({ payment: first });
     expect(pickPayableInvoice([trial(), free])).toEqual({
       note: 'no paid invoice yet (2 invoice(s): 1 trial, 1 zero-value)',
     });
+  });
+
+  it.each([
+    ['the first paid invoice has no Balance Tx Amount', [
+      startingAt('in_first', NOV, { ...uncharged, Price: 8, 'Stripe Fee': 1 }), startingAt('in_renewal', DEC),
+    ], /in_first has no Balance Tx Amount/],
+    ['the first paid invoice has no Stripe Fee', [
+      startingAt('in_first', NOV, { 'Stripe Fee': undefined }), startingAt('in_renewal', DEC),
+    ], /in_first has no Balance Tx Amount/],
+    ['Net Profit is an error', [
+      startingAt('in_first', NOV, { 'Net Profit': { error: '#ERROR!' } }), startingAt('in_renewal', DEC),
+    ], /in_first has no Balance Tx Amount/],
+  ])('leaves it to a person when %s', (_, payments, note) => {
+    expect(pickPayableInvoice(payments as any)).toEqual({
+      note: expect.stringMatching(note), needsFix: true,
+    });
+  });
+
+  it('ignores incomplete data on a later invoice', () => {
+    const first = startingAt('in_first', NOV);
+    const renewal = startingAt('in_renewal', DEC, { 'Balance Tx Amount': undefined });
+    expect(pickPayableInvoice([renewal, first])).toEqual({ payment: first });
   });
 
   it.each([
@@ -246,6 +278,20 @@ describe('settlePlusAffiliatePayouts', () => {
     expect(result.needsFix).toEqual([]);
     const [, csv] = mockSlackReport.mock.calls[0];
     expect(csv.split('\n')).toHaveLength(3);
+  });
+
+  it('reports an incomplete first invoice instead of paying the renewal', async () => {
+    addSubscription('sub_1', '@payouta', [
+      monthly(7.5, { 'Invoice ID': 'in_first', Price: 8, 'Balance Tx Amount': undefined }),
+      monthly(5, { 'Period Start Date': '2026-11-08T00:00:00.000Z', 'Period End Date': '2026-12-08T00:00:00.000Z' }),
+    ]);
+
+    const result = await run();
+
+    expect(outcomes(result)).toEqual({ sub_1: 'blocked' });
+    expect(result.needsFix).toEqual([{ subscriptionId: 'sub_1', reason: expect.stringContaining('in_first') }]);
+    expect(mockSlackReport.mock.calls[0][0].needsFix).toEqual(result.needsFix);
+    expect(mockTransferCreate).not.toHaveBeenCalled();
   });
 
   it('does not pay again on a re-run', async () => {

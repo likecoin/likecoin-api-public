@@ -187,7 +187,7 @@ async function planRow(
   const picked = pickPayableInvoice(paymentRecordIds
     .map((id) => paymentsById.get(id))
     .filter((payment): payment is AirtableSubscriptionPayment => !!payment));
-  if ('note' in picked) return { ...row, note: picked.note };
+  if ('note' in picked) return { ...row, ...picked };
 
   const { payment } = picked;
   Object.assign(row, {
@@ -441,6 +441,9 @@ async function planPayouts(): Promise<{
       row.note = `earlier transfer result unknown, look up transfer_group ${claim.transferGroup} in Stripe`;
     } else if (claim?.rejectedAttempts) {
       row.rejectedAttempts = claim.rejectedAttempts;
+    }
+    if (row.outcome === 'blocked' && row.needsFix) {
+      needsFix.push({ subscriptionId, reason: row.note });
     }
     rows.push(row);
   }

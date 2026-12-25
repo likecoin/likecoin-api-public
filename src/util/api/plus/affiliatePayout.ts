@@ -51,6 +51,8 @@ export interface AffiliatePayoutRow {
   transferId?: string;
   // How many transfers Stripe has definitely refused for this subscription.
   rejectedAttempts?: number;
+  // Blocked by Airtable data that a person has to complete.
+  needsFix?: true;
 }
 
 // A row that reached pricing and destination lookup, so everything a transfer needs is known.
@@ -107,24 +109,49 @@ function getNetProfit(payment: AirtableSubscriptionPayment) {
   return { balanceTxAmount, stripeFee, netProfit };
 }
 
+// A blank cell means the settlement data never arrived, which is not the same as netting 0.
+function hasNetProfit(payment: AirtableSubscriptionPayment): boolean {
+  return (
+    payment['Balance Tx Amount'] !== undefined
+    && payment['Stripe Fee'] !== undefined
+    && Object.values(getNetProfit(payment)).every(Number.isFinite)
+  );
+}
+
+function isUnpaidInvoice(payment: AirtableSubscriptionPayment): boolean {
+  if (payment['Is Trial']) return true;
+  return hasNetProfit(payment) ? getNetProfit(payment).netProfit <= 0 : payment.Price === 0;
+}
+
+const getInvoiceId = (payment: AirtableSubscriptionPayment) => payment['Invoice ID'] || '(no id)';
+
+const needsFix = (note: string) => ({ note, needsFix: true as const });
+
+const toTime = (date?: string) => new Date(date || '').getTime();
+
 /**
  * The first invoice the subscriber actually paid for, the only one that earns commission.
  * Skips the trial invoice and any period zeroed by a 100%-off coupon,
  * which looks like an ordinary invoice but nets 0.
+ * When the net of the first one is missing, a person has to fix the data.
  */
 export function pickPayableInvoice(
   payments: AirtableSubscriptionPayment[],
-): { payment: AirtableSubscriptionPayment } | { note: string } {
+): { payment: AirtableSubscriptionPayment } | { note: string; needsFix?: true } {
   if (!payments.length) return { note: 'no linked Subscription Payments found' };
-  const paid = payments.filter((p) => !p['Is Trial'] && getNetProfit(p).netProfit > 0);
+  const paid = payments.filter((p) => !isUnpaidInvoice(p));
   if (!paid.length) {
     const trialCount = payments.filter((p) => p['Is Trial']).length;
     return {
       note: `no paid invoice yet (${payments.length} invoice(s): ${trialCount} trial, ${payments.length - trialCount} zero-value)`,
     };
   }
-  paid.sort((a, b) => new Date(a.Date || '').getTime() - new Date(b.Date || '').getTime());
-  return { payment: paid[0] };
+
+  const [first] = paid.sort((a, b) => toTime(a.Date) - toTime(b.Date));
+  if (!hasNetProfit(first)) {
+    return needsFix(`first paid invoice ${getInvoiceId(first)} has no Balance Tx Amount, Stripe Fee or Net Profit`);
+  }
+  return { payment: first };
 }
 
 export function priceInvoice(
@@ -145,8 +172,7 @@ export function priceInvoice(
     };
   }
 
-  const periodMs = new Date(payment['Period End Date'] || '').getTime()
-    - new Date(payment['Period Start Date'] || '').getTime();
+  const periodMs = toTime(payment['Period End Date']) - toTime(payment['Period Start Date']);
   const periodDays = periodMs / ONE_DAY_IN_MS;
   if (Number.isNaN(periodDays) || periodDays < minDays || periodDays > maxDays) {
     return {
