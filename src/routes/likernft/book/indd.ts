@@ -8,6 +8,7 @@ import { validateBody } from '../../../middleware/validate';
 import { getInddPicturesModel, judgeInddPictures } from '../../../util/api/likernft/book/inddPictures';
 import { InddPicturesBodySchema } from '../../../util/api/likernft/book/schemas';
 import type { InddPicturesBody } from '../../../util/api/likernft/book/schemas';
+import { withToolOutcomeLog } from '../../../util/api/tools/outcome';
 import { withReservedToolQuota } from '../../../util/api/tools/quota';
 
 const router = Router();
@@ -28,33 +29,15 @@ router.post(
   async (req, res, next) => {
     const { wallet } = req.user;
     const { image, items } = req.body as InddPicturesBody;
-    const startTime = Date.now();
-    // Never log the page, its text or error messages: a JSON SyntaxError quotes the model reply.
-    const logOutcome = (outcome: Record<string, unknown>) => {
-      // eslint-disable-next-line no-console
-      console.log(JSON.stringify({
-        event: 'indd_pictures',
-        wallet,
-        model: getInddPicturesModel(),
-        items: items.length,
-        durationMs: Date.now() - startTime,
-        ...outcome,
-      }));
-    };
     try {
-      const result = await withReservedToolQuota(
-        wallet,
-        'inddPages',
-        1,
-        () => judgeInddPictures(image, items),
-      );
-      logOutcome({ status: 200, pictures: result.pictures.length });
-      res.json(result);
+      res.json(await withToolOutcomeLog(
+        {
+          event: 'indd_pictures', wallet, model: getInddPicturesModel(), items: items.length,
+        },
+        () => withReservedToolQuota(wallet, 'inddPages', 1, () => judgeInddPictures(image, items)),
+        ({ pictures }) => ({ pictures: pictures.length }),
+      ));
     } catch (err) {
-      const { status = 500, name, cause } = err as {
-        status?: number; name?: string; cause?: Error;
-      };
-      logOutcome({ status, error: name, cause: cause?.name });
       next(err);
     }
   },

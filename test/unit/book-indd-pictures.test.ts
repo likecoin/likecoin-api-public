@@ -3,7 +3,8 @@ import {
 } from 'vitest';
 // eslint-disable-next-line import/no-unresolved
 import { PICTURE_PROMPT } from '@likecoin/docx-to-epub/rules';
-import { INDD_PICTURES_TIMEOUT_MS, judgeInddPictures } from '../../src/util/api/likernft/book/inddPictures';
+import { judgeInddPictures } from '../../src/util/api/likernft/book/inddPictures';
+import { TOOL_MODEL_TIMEOUT_MS } from '../../src/util/api/tools/model';
 import { getVertexGenAIClient } from '../../src/util/vertexAI';
 
 const { generateContent, models } = vi.hoisted(() => ({
@@ -92,7 +93,7 @@ describe('indd picture judgement', () => {
   });
 
   it('gives up before the proxy does', async () => {
-    expect(INDD_PICTURES_TIMEOUT_MS).toBeLessThan(60 * 1000);
+    expect(TOOL_MODEL_TIMEOUT_MS).toBeLessThan(60 * 1000);
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
     generateContent.mockImplementationOnce(
       async ({ config }) => config.abortSignal.throwIfAborted(),
@@ -100,7 +101,7 @@ describe('indd picture judgement', () => {
 
     await expect(judgeInddPictures(IMAGE, ITEMS))
       .rejects.toMatchObject({ ...FAILURE, keepQuotaCharged: false });
-    expect(timeout).toHaveBeenCalledWith(INDD_PICTURES_TIMEOUT_MS);
+    expect(timeout).toHaveBeenCalledWith(TOOL_MODEL_TIMEOUT_MS);
     timeout.mockRestore();
   });
 

@@ -1,15 +1,11 @@
 import type { KnownHeading, ParaInfo, StructureLabel } from '@likecoin/docx-to-epub/rules' with { 'resolution-mode': 'import' };
 
-import { getVertexGenAIClient } from '../../../vertexAI';
-import { toVertexSchema } from '../../../vertexSchema';
-import { ToolFailureError } from '../../tools/quota';
+import { TOOL_MODEL_TIMEOUT_MS, askToolModel } from '../../tools/model';
 import { DOCX_TOOLS_MODEL } from '../../../../../config/config';
 
 export type DocxParagraphInput = Omit<ParaInfo, 'styleId'>;
 
-// The proxy in front cuts a request at about 60 seconds with a reply that carries no CORS headers,
-// so the model call gives up first and the caller gets a readable, refundable failure.
-export const DOCX_STRUCTURE_TIMEOUT_MS = 45 * 1000;
+export const DOCX_STRUCTURE_TIMEOUT_MS = TOOL_MODEL_TIMEOUT_MS;
 
 export function getDocxStructureModel(): string {
   // The deployed config.js overrides the repo one,
@@ -21,46 +17,26 @@ export async function suggestDocxStructure(
   paragraphs: DocxParagraphInput[],
   headings: KnownHeading[] = [],
 ): Promise<{ labels: Required<StructureLabel>[] }> {
-  let hasReply = false;
-  try {
-    // Both packages are ESM-only to tsc, so they must come via dynamic import.
-    const [client, { Type }, rules] = await Promise.all([
-      getVertexGenAIClient(),
-      import('@google/genai'),
-      // The resolver ignores package `exports`, which is the only way to this subpath.
-      // eslint-disable-next-line import/no-unresolved
-      import('@likecoin/docx-to-epub/rules'),
-    ]);
-    const paraInfos = paragraphs.map((p) => ({ ...p, styleId: '' }));
-    const { text, candidates } = await client.models.generateContent({
-      model: getDocxStructureModel(),
+  const paraInfos = paragraphs.map((p) => ({ ...p, styleId: '' }));
+  return askToolModel({
+    event: 'docx_structure',
+    errorCode: 'DOCX_STRUCTURE_FAILED',
+    model: getDocxStructureModel(),
+    maxOutputTokens: 32768,
+    request: (rules) => ({
       contents: rules.toStructureContents(paraInfos, headings),
-      config: {
-        systemInstruction: rules.STRUCTURE_PROMPT,
-        abortSignal: AbortSignal.timeout(DOCX_STRUCTURE_TIMEOUT_MS),
-        maxOutputTokens: 32768,
-        responseMimeType: 'application/json',
-        responseSchema: toVertexSchema(rules.STRUCTURE_RESPONSE_SCHEMA, Type),
-      },
-    });
-    hasReply = true;
-    const finishReason = candidates?.[0]?.finishReason;
-    if (finishReason && finishReason !== 'STOP') {
-      // eslint-disable-next-line no-console
-      console.warn(JSON.stringify({ event: 'docx_structure_finish_reason', finishReason }));
-    }
-    const parsed = JSON.parse(text || '');
-    // parseStructureResponse returns [] for a bad reply,
-    // which would pass off a failure as a manuscript without headings.
-    if (!Array.isArray(parsed?.labels)) throw new TypeError('No labels array in model reply');
-    const labels = rules.dropSentenceHeadings(
-      rules.parseStructureResponse(parsed, new Set(paragraphs.map((p) => p.index))),
-      paraInfos,
-    );
-    return { labels: labels.map((label) => ({ ...label, reason: label.reason ?? '' })) };
-  } catch (cause) {
-    // The caller logs the cause's class, never its message,
-    // since a SyntaxError message quotes the model reply.
-    throw new ToolFailureError('DOCX_STRUCTURE_FAILED', 502, cause, hasReply);
-  }
+      systemInstruction: rules.STRUCTURE_PROMPT,
+      schema: rules.STRUCTURE_RESPONSE_SCHEMA,
+    }),
+    parse: (reply, rules) => {
+      // parseStructureResponse returns [] for a bad reply,
+      // which would pass off a failure as a manuscript without headings.
+      if (!Array.isArray(reply?.labels)) throw new TypeError('No labels array in model reply');
+      const labels = rules.dropSentenceHeadings(
+        rules.parseStructureResponse(reply, new Set(paragraphs.map((p) => p.index))),
+        paraInfos,
+      );
+      return { labels: labels.map((label) => ({ ...label, reason: label.reason ?? '' })) };
+    },
+  });
 }
