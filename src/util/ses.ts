@@ -140,7 +140,7 @@ export function sendDocxReviewEmail({
     html: getBasicV2Template({
       title: escapeHtml(subject),
       content: `${row('編號', id)}${row('書名', title)}${row('作者', author || '（未填）')}${row('用戶', wallet)}${row('聯絡電郵', email)}${row('要求', message)}
-        <p><b>檔案</b>（${expireDate} 後自動刪除，請勿轉寄本電郵）</p><ul>${links}</ul>
+        <p><b>檔案</b>（下載連結於 ${expireDate} 到期，請勿轉寄本電郵）</p><ul>${links}</ul>
         <p>直接回覆本電郵，即寄給用戶。</p>`,
     }).body,
   });

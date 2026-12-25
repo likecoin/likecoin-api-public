@@ -149,13 +149,7 @@ export async function completeDocxReview(wallet: string, id: string): Promise<{ 
   return { id };
 }
 
-export async function openDocxReviewFile(
-  id: string,
-  index: number,
-  token: string,
-): Promise<{ url: string }> {
-  const ref = reviewRef(id);
-  const data = (await ref.get()).data();
+function openableFile(data: DocxReviewData | undefined, index: number, token: string) {
   const file = data?.files[index];
   // One answer for all of these, so that it tells nothing about which requests there are.
   if (!data || !file || data.isRevoked || !data.tokenHashes.includes(hashOf(token))) {
@@ -164,9 +158,20 @@ export async function openDocxReviewFile(
   if (Date.now() > data.expireAt.toMillis()) {
     throw new ValidationError('DOCX_REVIEW_EXPIRED', 410);
   }
+  return { data, file };
+}
+
+export async function openDocxReviewFile(
+  id: string,
+  index: number,
+  token: string,
+): Promise<{ url: string }> {
+  const ref = reviewRef(id);
+  const { file } = openableFile((await ref.get()).data(), index, token);
   const url = await getDocxReviewDownloadUrl(objectPathOf(id, index, file), file.name);
   await db.runTransaction(async (t) => {
-    const { downloads } = (await t.get(ref)).data() as DocxReviewData;
+    // Again: the request may have been revoked while the URL was being signed.
+    const { data: { downloads } } = openableFile((await t.get(ref)).data(), index, token);
     t.update(ref, {
       downloads: [...downloads, { fileIndex: index, time: Timestamp.now() }]
         .slice(-MAX_DOWNLOADS_KEPT),
