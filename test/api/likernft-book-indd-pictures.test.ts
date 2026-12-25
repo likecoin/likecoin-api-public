@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import {
   describe, it, expect, vi, beforeEach,
 } from 'vitest';
@@ -35,6 +36,20 @@ describe('POST /likernft/book/indd/pictures', () => {
     judgeInddPictures.mockResolvedValue(JUDGEMENT);
     const doc = await likeNFTBookUserCollection.doc(WALLET).get();
     if (doc.exists) await doc.ref.delete();
+  });
+
+  it('keeps a body that cannot be parsed out of the log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await axiosist.post(URL, '{"items":[{"text":"山谷的早晨"}],}', { headers: { 'Content-Type': 'application/json' } })
+        .catch((err) => (err as any).response);
+
+      expect([res.status, res.data]).toEqual([400, 'BODY_PARSE_FAILED']);
+      expect(log.mock.calls).toEqual([[expect.stringContaining('entity.parse.failed')]]);
+      expect(inspect(log.mock.calls, { depth: null })).not.toMatch(/山谷|items/);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('requires a token with the write:tools scope and an EVM wallet', async () => {

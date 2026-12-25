@@ -23,6 +23,13 @@ export default function errorHandler(
       message: err,
       stack: (err as Error).stack,
     }));
+  } else if (String((err as Record<string, unknown> | null)?.type).startsWith('entity.')) {
+    // body-parser puts the body on its error, and a piece of it in the message.
+    // eslint-disable-next-line no-console
+    console.error(JSON.stringify({
+      message: (err as Record<string, unknown>).type,
+      path: req.path,
+    }));
   } else {
     // eslint-disable-next-line no-console
     console.error(`Path: ${req.path}`);
