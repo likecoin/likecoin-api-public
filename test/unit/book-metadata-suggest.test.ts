@@ -122,7 +122,7 @@ describe('book metadata suggestion', () => {
     generateContent.mockResolvedValueOnce({ text: '{"genre":"Fiction","keywords":["half' });
 
     await expect(suggestBookMetadata({ title: 'Book' } as any))
-      .rejects.toThrow(/BOOK_METADATA_SUGGEST_FAILED: unparseable model response/);
+      .rejects.toThrow(/^BOOK_METADATA_SUGGEST_FAILED: unparseable model response \(36 characters\)$/);
   });
 
   it('reports an empty model response', async () => {
