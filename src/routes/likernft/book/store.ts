@@ -356,9 +356,11 @@ router.get('/list/year', jwtOptionalAuth('read:nftbook'), validateQuery(BookYear
       key,
     });
     // Migration copies the date onto the Base listing, so drop the old one it leaves behind.
-    const currentBookInfos = bookInfos.filter(
-      ({ id, evmClassId }) => !evmClassId || evmClassId === id,
-    );
+    // The stored library opt-in outlives a withdrawal, so recheck it for `library`.
+    const currentBookInfos = bookInfos.filter((b) => (
+      (!b.evmClassId || b.evmClassId === b.id)
+      && (library !== '1' || isBookInLibrary(b))
+    ));
     const list = toVisibleListingInfos(currentBookInfos, req, productType);
     if (req.user) {
       res.set('Cache-Control', 'no-store');

@@ -87,6 +87,7 @@ async function getAllPages(query: string) {
     pages.push(getClassIds(res));
     key = res.data.nextKey;
   } while (key && pages.length < 20);
+  expect(key).toBeNull();
   return pages;
 }
 
@@ -166,6 +167,18 @@ describe('GET /likernft/book/store/list/year', () => {
 
     expect(getClassIds(await get('year=2023&library=1'))).toEqual([inLibrary]);
     expect(getClassIds(await get('year=2023'))).toEqual([notInLibrary, inLibrary]);
+  });
+
+  it('leaves withdrawn books out of library=1', async () => {
+    const borrowable = mockEVMAddress(0xd3);
+    const withdrawn = mockEVMAddress(0xd4);
+    useBooks([
+      makeBook(borrowable, { datePublished: '2023-01-01' }),
+      makeBook(withdrawn, { datePublished: '2023-01-02', isApprovedForSale: false }),
+    ]);
+
+    expect(await getAllPages('year=2023&library=1&limit=1')).toEqual([[], [borrowable], []]);
+    expect(getClassIds(await get('year=2023'))).toEqual([withdrawn, borrowable]);
   });
 
   it.each([
