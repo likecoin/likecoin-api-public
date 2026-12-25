@@ -96,7 +96,7 @@ export default storage;
 // The deployed config.js overrides the repo one and may not have the key yet.
 const docxReviewBucketName = DOCX_REVIEW_BUCKET || process.env.DOCX_REVIEW_BUCKET || '';
 
-export function isDocxReviewEnabled(): boolean {
+export function hasDocxReviewBucket(): boolean {
   return !!docxReviewBucketName;
 }
 

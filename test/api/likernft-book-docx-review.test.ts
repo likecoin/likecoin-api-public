@@ -17,7 +17,7 @@ const store = vi.hoisted(() => ({
 
 vi.mock('../../src/util/gcloudStorage', async (importOriginal) => ({
   ...(await importOriginal() as Record<string, unknown>),
-  isDocxReviewEnabled: () => store.isEnabled,
+  hasDocxReviewBucket: () => store.isEnabled,
   startDocxReviewUpload: store.start,
   getDocxReviewObject: async (path: string) => store.objects.get(path) ?? null,
   deleteDocxReviewObject: store.remove,
@@ -60,7 +60,7 @@ const arrive = (id: string, sizes = BODY.files.map(({ size }) => size)) => BODY.
     store.objects.set(`reviews/${id}/${i}-${kind}`, { size: sizes[i], generation: `${i + 7}` });
   });
 
-const recordOf = async (id: string) => (await docxReviewCollection.doc(id).get()).data() as any;
+const recordOf = async (id: string) => (await docxReviewCollection!.doc(id).get()).data() as any;
 
 const withFiles = (count: number, file: object) => ({
   ...BODY, files: [...BODY.files, ...Array.from({ length: count }, () => file)],
@@ -93,6 +93,8 @@ describe('likernft/book/docx/review', () => {
     expect((await call('', BODY, null)).status).toBe(401);
     const like = await call('', BODY, testingLikeWallet1);
     expect([like.status, like.data]).toEqual([403, 'LIKE_WALLET_NOT_SUPPORTED']);
+    const other = await call('', BODY, 'cosmos1/other');
+    expect([other.status, other.data]).toEqual([403, 'LIKE_WALLET_NOT_SUPPORTED']);
     expect(store.start).not.toHaveBeenCalled();
   });
 
@@ -179,6 +181,9 @@ describe('likernft/book/docx/review', () => {
     const record = await recordOf(id);
     expect(record).toMatchObject({ status: 'sent', files: BODY.files });
     expect(record.request).toBeUndefined();
+    const [created, sent, expires] = ['createdAt', 'sentAt', 'expireAt'].map((key) => record[key].toMillis());
+    expect(sent).toBeGreaterThanOrEqual(created);
+    expect(expires - created).toBe(90 * DAY_MS);
     expect(JSON.stringify(record)).not.toContain(tokenOf());
   });
 
@@ -218,7 +223,7 @@ describe('likernft/book/docx/review', () => {
     expect(res.data).toEqual({ url: 'https://storage.example/signed' });
     expect(res.headers['cache-control']).toContain('no-store');
     expect(store.sign).toHaveBeenCalledWith(`reviews/${id}/2-epub`, '園地.epub');
-    expect((await recordOf(id)).downloads).toMatchObject([{ index: 2 }]);
+    expect((await recordOf(id)).downloads).toMatchObject([{ fileIndex: 2 }]);
   });
 
   it('gives none for a wrong token, another file, a revoked request, or after 90 days', async () => {
@@ -239,7 +244,7 @@ describe('likernft/book/docx/review', () => {
     } finally {
       vi.useRealTimers();
     }
-    await docxReviewCollection.doc(id).update({ isRevoked: true } as any);
+    await docxReviewCollection!.doc(id).update({ isRevoked: true } as any);
     expect(await statusOf(`/${id}/files/0/link`)).toBe(404);
     expect(store.sign).not.toHaveBeenCalled();
   });

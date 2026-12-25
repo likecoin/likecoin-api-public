@@ -3,7 +3,7 @@ import RateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 import { TEST_MODE } from '../../../constant';
 import { jwtAuth } from '../../../middleware/jwt';
-import { requireToolWallet } from '../../../middleware/toolWallet';
+import { requireEVMWallet } from '../../../middleware/evmWallet';
 import { validateBody } from '../../../middleware/validate';
 import { DocxStructureBodySchema } from '../../../util/api/likernft/book/schemas';
 import type { DocxStructureBody } from '../../../util/api/likernft/book/schemas';
@@ -26,7 +26,7 @@ const docxStructureLimiter = RateLimit({
 router.post(
   '/structure',
   jwtAuth('write:tools'),
-  requireToolWallet,
+  requireEVMWallet,
   docxStructureLimiter,
   validateBody(DocxStructureBodySchema),
   async (req, res, next) => {
