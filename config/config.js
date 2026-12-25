@@ -124,7 +124,7 @@ config.PUBLISHING_SLACK_SIGNING_SECRET = process.env.PUBLISHING_SLACK_SIGNING_SE
 // Slack user IDs (e.g. 'U0123ABCD') mentioned when the AI screen holds or flags a listing
 config.NFT_BOOK_LISTING_HELD_MENTION_SLACK_USER_IDS = [];
 config.NFT_BOOK_SALES_NOTIFICATION_WEBHOOK = '';
-// liker-land-bot token (xoxb-…, from a k8s Secret) and channel ID for merch sale notifications;
+// liker-land-bot token (xoxb-…, from a k8s Secret) and channel ID for book and merch sale notifications;
 // both are required, leave either empty to fall back to the book sales webhook.
 config.LIKER_LAND_SLACK_BOT_TOKEN = process.env.LIKER_LAND_SLACK_BOT_TOKEN || '';
 config.NFT_BOOK_SALES_NOTIFICATION_CHANNEL_ID = '';

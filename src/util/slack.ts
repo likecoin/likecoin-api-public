@@ -483,24 +483,37 @@ export async function sendNFTBookSalesSlackNotification({
   method: string;
   from?: string;
 }) {
-  if (!NFT_BOOK_SALES_NOTIFICATION_WEBHOOK) return;
   try {
     const classLink = getBook3NFTClassPageURL({ classId });
     const paymentLink = getNFTBookStoreSendPageURL(classId, paymentId);
-    await axios.post(NFT_BOOK_SALES_NOTIFICATION_WEBHOOK, {
-      network: IS_TESTNET ? 'testnet' : 'mainnet',
-      className: bookName,
-      classLink,
-      email: email || 'N/A',
-      paymentLink,
-      priceName,
-      priceWithCurrency,
-      method,
-      from,
+    await postSalesNotification({
+      text: `📖 Book sale: ${formatSalesText(bookName)} · ${priceWithCurrency}`,
+      blocks: getSalesBlocks({
+        title: '📖 Book Sale',
+        items: [`*<${classLink}|${formatSalesText(bookName)}>*`],
+        fields: [
+          ['Edition', priceName],
+          ['Amount', priceWithCurrency],
+          ['Channel', from],
+          ['Buyer', email],
+        ],
+        paymentLink,
+      }),
+      webhookPayload: {
+        className: bookName,
+        classLink,
+        email: email || 'N/A',
+        paymentLink,
+        priceName,
+        priceWithCurrency,
+        method,
+        from,
+      },
     });
   } catch (err) {
+    // Log the message only: an Axios error carries the webhook URL and buyer details in its config.
     // eslint-disable-next-line no-console
-    console.error(err);
+    console.error(`Book sales Slack notification failed: ${(err as Error).message}`);
   }
 }
 

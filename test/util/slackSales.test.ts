@@ -22,10 +22,22 @@ vi.mock('axios', () => ({
 
 const {
   sendMerchSalesSlackNotification,
+  sendNFTBookSalesSlackNotification,
 } = await import('../../src/util/slack');
 
 const postMock = vi.mocked(axios.post);
 const consoleError = vi.spyOn(console, 'error');
+
+const bookSale = {
+  classId: 'book-a',
+  bookName: 'Book A',
+  paymentId: 'cart_1',
+  email: 'buyer@example.com',
+  priceName: 'Standard',
+  priceWithCurrency: '10 USD',
+  method: 'Fiat',
+  from: 'liker_land',
+};
 
 const merchItem = {
   classId: 'merch-a',
@@ -82,6 +94,38 @@ beforeEach(() => {
   postMock.mockResolvedValue({ data: { ok: true, ts: '111.222' } });
   consoleError.mockReset();
   consoleError.mockImplementation(() => {});
+});
+
+describe('book sales notifications', () => {
+  it('posts the sale with liker-land-bot', async () => {
+    await sendNFTBookSalesSlackNotification(bookSale);
+    const message = getBotMessage();
+    expect(message.text).toBe('📖 Book sale: Book A · 10 USD');
+    expect(message.blocks[0].text.text).toBe('📖 Book Sale (testnet)');
+    expect(getSectionTexts(message)).toEqual([
+      expect.stringMatching(/^\*<https:.*\/store\/book-a\??\|Book A>\*$/),
+    ]);
+    expect(getFieldTexts(message)).toEqual([
+      '*Edition*\nStandard',
+      '*Amount*\n10 USD',
+      '*Channel*\nliker_land',
+      '*Buyer*\nbuyer@example.com',
+    ]);
+    expect(getButton(message).url).toContain('/my-books/send/book-a/?payment_id=cart_1');
+  });
+
+  it('escapes external text', async () => {
+    await sendNFTBookSalesSlackNotification({
+      ...bookSale,
+      bookName: 'A & <!channel>',
+      priceName: '<@U123>',
+      from: '<!everyone>',
+    });
+    const message = getBotMessage();
+    expect(JSON.stringify(message)).not.toMatch(/<[!@]/);
+    expect(message.text).toContain('A &amp; &lt;!channel&gt;');
+    expect(getFieldTexts(message)).toContain('*Edition*\n&lt;@U123&gt;');
+  });
 });
 
 describe('merch sales notifications', () => {
@@ -179,6 +223,37 @@ describe('sales notification fallback', () => {
       priceWithCurrency: '526.00 USD',
       email: 'N/A',
     });
+  });
+
+  it.each([
+    ['token', { token: '', channel: 'CSALES' }],
+    ['channel ID', { token: 'xoxb-liker-land', channel: '' }],
+  ])('reports a book through the webhook without a %s', async (_, config) => {
+    Object.assign(salesConfig, config);
+    await sendNFTBookSalesSlackNotification(bookSale);
+    expect(getPostedUrls()).toEqual([SALES_WEBHOOK_URL]);
+    expect(postMock.mock.calls[0][1]).toEqual({
+      network: 'testnet',
+      className: 'Book A',
+      classLink: expect.stringContaining('/store/book-a'),
+      email: 'buyer@example.com',
+      paymentLink: expect.stringContaining('/my-books/send/book-a/?payment_id=cart_1'),
+      priceName: 'Standard',
+      priceWithCurrency: '10 USD',
+      method: 'Fiat',
+      from: 'liker_land',
+    });
+  });
+
+  it('logs a webhook failure without the webhook URL or buyer details', async () => {
+    salesConfig.token = '';
+    postMock.mockRejectedValue(Object.assign(new Error('Request failed with status code 404'), {
+      config: { url: SALES_WEBHOOK_URL, data: JSON.stringify(bookSale) },
+    }));
+    await sendNFTBookSalesSlackNotification(bookSale);
+    expect(consoleError.mock.calls).toEqual([
+      ['Book sales Slack notification failed: Request failed with status code 404'],
+    ]);
   });
 
   it.each([
