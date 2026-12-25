@@ -317,6 +317,21 @@ describe('settlePlusAffiliatePayouts', () => {
     expect(keys[2]).toBe(`${keys[0]}-retry1`);
   });
 
+  it('counts a refusal on top of those an overlapping run recorded', async () => {
+    addSubscription('sub_1', '@payouta', [monthly(7.5)]);
+    mockTransferCreate.mockImplementationOnce(async () => {
+      // Refusals recorded after this run took its snapshot.
+      await claimsRef().doc('sub_1').set({ rejectedAttempts: 3 }, { merge: true });
+      throw Object.assign(new Error('insufficient funds'), { type: 'StripeInvalidRequestError' });
+    });
+
+    await run();
+    expect(await claimDoc('sub_1')).toMatchObject({ status: 'pending', rejectedAttempts: 4 });
+
+    await run();
+    expect(mockTransferCreate.mock.calls[1][1].idempotencyKey).toMatch(/-retry4$/);
+  });
+
   it.each([
     ['no Connect account', { stripeConnectAccountId: '' }, ACTIVE],
     ['an inactive capability', { stripeConnectAccountId: 'acct_a' }, { capabilities: { transfers: 'pending' } }],

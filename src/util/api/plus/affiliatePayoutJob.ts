@@ -252,7 +252,7 @@ async function releaseClaims(rows: PayableAffiliatePayoutRow[], reason: string) 
   rows.forEach((row) => batch.set(getClaimsCollection().doc(row.subscriptionId), {
     status: 'pending',
     reason,
-    rejectedAttempts: (row.rejectedAttempts || 0) + 1,
+    rejectedAttempts: FieldValue.increment(1),
     updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true }));
   await batch.commit();
