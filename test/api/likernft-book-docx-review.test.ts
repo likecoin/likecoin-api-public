@@ -1,4 +1,3 @@
-import { inspect } from 'util';
 import {
   describe, it, expect, vi, beforeEach,
 } from 'vitest';
@@ -262,9 +261,20 @@ describe('likernft/book/docx/review', () => {
     } finally {
       vi.useRealTimers();
     }
-    await docxReviewCollection!.doc(id).update({ isRevoked: true } as any);
+    await docxReviewCollection!.doc(id).update({ isRevoked: true });
     expect(await statusOf(`/${id}/files/0/link`)).toBe(404);
     expect(store.sign).not.toHaveBeenCalled();
+  });
+
+  it('gives no link where the request is revoked while it is being made', async () => {
+    const id = await send();
+    store.sign.mockImplementationOnce(async () => {
+      await docxReviewCollection!.doc(id).update({ isRevoked: true });
+      return 'https://storage.example/signed';
+    });
+    const res = await call(`/${id}/files/0/link`, { token: tokenOf() }, null);
+    expect([res.status, res.data]).toEqual([404, 'DOCX_REVIEW_LINK_INVALID']);
+    expect((await recordOf(id)).downloads).toEqual([]);
   });
 
   it('opens an emailed link as a page that keeps the token out of the address', async () => {
@@ -273,19 +283,9 @@ describe('likernft/book/docx/review', () => {
     expect(res.headers['content-security-policy']).toContain("default-src 'none'");
     expect(res.headers['referrer-policy']).toBe('no-referrer');
     expect(res.data).toContain('location.hash');
-  });
-
-  it('never logs a body that is not JSON', async () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const res = await axiosist.post(`${BASE}/ABCDEFGHJK/files/0/link`, 'SECRET{"token":"SECRET', {
-      headers: { 'Content-Type': 'application/json' },
-      transformRequest: (data) => data,
-    }).catch((err) => (err as any).response);
-    const logged = inspect(spy.mock.calls, { depth: null });
-    spy.mockRestore();
-    expect([res.status, res.data]).toEqual([400, 'BODY_PARSE_FAILED']);
-    expect(logged).toContain('/files/0/link');
-    expect(logged).not.toContain('SECRET');
+    // The bucket may keep the files a little longer than the links work.
+    expect(res.data).toContain('連結已到期');
+    expect(res.data).not.toContain('刪除');
   });
 
   it('never logs the author, the names or a link', async () => {

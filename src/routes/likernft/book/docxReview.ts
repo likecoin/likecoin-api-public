@@ -101,7 +101,7 @@ fetch(location.pathname.replace(/\\/$/, '') + '/link', {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ token: location.hash.slice(1) }),
 }).then(async (res) => {
-  if (res.status === 410) return say('檔案已過保存期，並已刪除。');
+  if (res.status === 410) return say('連結已到期。');
   if (res.status === 429) return say('開啟次數太多，請稍後再試。');
   if (res.status === 400 || res.status === 404) return say('連結無效或已撤銷。');
   if (!res.ok) throw new Error();
