@@ -86,11 +86,13 @@ async function postSlackBotMessage({
   text,
   blocks,
   threadTs,
+  token = PUBLISHING_SLACK_BOT_TOKEN,
 }: {
   channel: string;
   text: string;
   blocks?: unknown[];
   threadTs?: string;
+  token?: string;
 }): Promise<string> {
   let data;
   try {
@@ -102,7 +104,7 @@ async function postSlackBotMessage({
       unfurl_links: false,
       unfurl_media: false,
     }, {
-      headers: { Authorization: `Bearer ${PUBLISHING_SLACK_BOT_TOKEN}` },
+      headers: { Authorization: `Bearer ${token}` },
       timeout: 2500,
     }));
   } catch (err) {
