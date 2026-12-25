@@ -73,7 +73,7 @@ describe('POST /likernft/book/indd/pictures', () => {
 
   it('stops at the daily quota', async () => {
     await likeNFTBookUserCollection.doc(WALLET)
-      .set({ toolUsage: { inddPages: 200 }, toolUsageDate: today() } as any);
+      .set({ toolUsage: { inddPages: 2000 }, toolUsageDate: today() } as any);
     const res = await post({ image: IMAGE, items: [ITEM] });
 
     expect(res.status).toBe(403);
