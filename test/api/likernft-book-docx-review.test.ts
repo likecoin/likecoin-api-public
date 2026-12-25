@@ -1,3 +1,4 @@
+import { inspect } from 'util';
 import {
   describe, it, expect, vi, beforeEach,
 } from 'vitest';
@@ -141,6 +142,23 @@ describe('likernft/book/docx/review', () => {
     expect(JSON.stringify(await recordOf(id))).not.toContain('upload_id');
   });
 
+  it('takes the largest request the schema allows', async () => {
+    const named = (kind: string) => ({ kind, name: '園'.repeat(255), size: 1 });
+    const body = {
+      ...BODY,
+      message: '請'.repeat(5000),
+      files: [
+        ...Array.from({ length: 60 }, () => named('docx')),
+        ...Array.from({ length: 60 }, () => named('pdf')),
+        ...['cover', 'epub', 'details'].map(named),
+      ],
+    };
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(100 * 1024);
+    const res = await call('', body);
+    expect(res.status).toBe(200);
+    expect(res.data.uploadUrls).toHaveLength(123);
+  });
+
   it('allows five a day, and does not count one that storage refused', async () => {
     store.start.mockRejectedValueOnce(new Error('https://storage.example/?upload_id=secret'));
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -255,6 +273,19 @@ describe('likernft/book/docx/review', () => {
     expect(res.headers['content-security-policy']).toContain("default-src 'none'");
     expect(res.headers['referrer-policy']).toBe('no-referrer');
     expect(res.data).toContain('location.hash');
+  });
+
+  it('never logs a body that is not JSON', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await axiosist.post(`${BASE}/ABCDEFGHJK/files/0/link`, 'SECRET{"token":"SECRET', {
+      headers: { 'Content-Type': 'application/json' },
+      transformRequest: (data) => data,
+    }).catch((err) => (err as any).response);
+    const logged = inspect(spy.mock.calls, { depth: null });
+    spy.mockRestore();
+    expect([res.status, res.data]).toEqual([400, 'BODY_PARSE_FAILED']);
+    expect(logged).toContain('/files/0/link');
+    expect(logged).not.toContain('SECRET');
   });
 
   it('never logs the author, the names or a link', async () => {
