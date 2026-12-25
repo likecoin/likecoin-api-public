@@ -87,6 +87,7 @@ async function getAllPages(query: string) {
     pages.push(getClassIds(res));
     key = res.data.nextKey;
   } while (key && pages.length < 20);
+  expect(key).toBeNull();
   return pages;
 }
 
