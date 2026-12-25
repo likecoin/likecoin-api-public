@@ -184,9 +184,15 @@ async function planRow(
   };
   if (!row.subscriptionId) return { ...row, note: 'missing Subscription ID' };
 
-  const picked = pickPayableInvoice(paymentRecordIds
-    .map((id) => paymentsById.get(id))
-    .filter((payment): payment is AirtableSubscriptionPayment => !!payment));
+  const payments = paymentRecordIds.flatMap((id) => paymentsById.get(id) || []);
+  if (payments.length < paymentRecordIds.length) {
+    return {
+      ...row,
+      note: `${paymentRecordIds.length - payments.length} linked Subscription Payments record(s) not found - cannot tell which is first`,
+      needsFix: true,
+    };
+  }
+  const picked = pickPayableInvoice(payments);
   if ('note' in picked) return { ...row, ...picked };
 
   const { payment } = picked;

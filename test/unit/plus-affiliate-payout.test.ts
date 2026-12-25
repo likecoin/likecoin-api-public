@@ -196,13 +196,16 @@ describe('invoice rules', () => {
     ], /cannot tell which is first/],
     ['the first paid invoice has no Balance Tx Amount', [
       startingAt('in_first', NOV, { ...uncharged, Price: 8, 'Stripe Fee': 1 }), startingAt('in_renewal', DEC),
-    ], /in_first has no Balance Tx Amount/],
+    ], /in_first has a missing or inconsistent/],
     ['the first paid invoice has no Stripe Fee', [
       startingAt('in_first', NOV, { 'Stripe Fee': undefined }), startingAt('in_renewal', DEC),
-    ], /in_first has no Balance Tx Amount/],
+    ], /in_first has a missing or inconsistent/],
     ['Net Profit is an error', [
       startingAt('in_first', NOV, { 'Net Profit': { error: '#ERROR!' } }), startingAt('in_renewal', DEC),
-    ], /in_first has no Balance Tx Amount/],
+    ], /in_first has a missing or inconsistent/],
+    ['Net Profit does not add up', [
+      startingAt('in_first', NOV, { 'Net Profit': 0 }), startingAt('in_renewal', DEC),
+    ], /in_first has a missing or inconsistent/],
   ])('leaves it to a person when %s', (_, payments, note) => {
     expect(pickPayableInvoice(payments as any)).toEqual({
       note: expect.stringMatching(note), needsFix: true,
@@ -218,7 +221,6 @@ describe('invoice rules', () => {
   it.each([
     ['a prorated period', monthly(5, { 'Period End Date': '2026-10-20T00:00:00.000Z' }), /not a full month/],
     ['an unknown interval', monthly(5, { 'Period Interval': 'week' }), /unsupported Period Interval/],
-    ['a Net Profit that does not add up', monthly(5, { 'Net Profit': 9 }), /Net Profit 9 !=/],
   ])('refuses %s', (_, payment, note) => {
     expect((priceInvoice(payment) as any).note).toMatch(note);
   });
@@ -314,6 +316,17 @@ describe('settlePlusAffiliatePayouts', () => {
     expect(outcomes(result)).toEqual({ sub_1: 'blocked' });
     expect(result.needsFix).toEqual([{ subscriptionId: 'sub_1', reason: expect.stringContaining('in_first') }]);
     expect(mockSlackReport.mock.calls[0][0].needsFix).toEqual(result.needsFix);
+    expect(mockTransferCreate).not.toHaveBeenCalled();
+  });
+
+  it('holds a subscription whose linked payment cannot be read', async () => {
+    addSubscription('sub_1', '@payouta', [monthly(7.5), monthly(5)]);
+    airtable.payments.delete('rec_sub_1_0');
+
+    const result = await run();
+
+    expect(outcomes(result)).toEqual({ sub_1: 'blocked' });
+    expect(result.needsFix).toHaveLength(1);
     expect(mockTransferCreate).not.toHaveBeenCalled();
   });
 

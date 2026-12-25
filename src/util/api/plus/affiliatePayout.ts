@@ -110,17 +110,21 @@ function getNetProfit(payment: AirtableSubscriptionPayment) {
 }
 
 // A blank cell means the settlement data never arrived, which is not the same as netting 0.
-function hasNetProfit(payment: AirtableSubscriptionPayment): boolean {
+// The subtraction catches the Airtable formula changing under us.
+function hasReliableNetProfit(payment: AirtableSubscriptionPayment): boolean {
+  const { balanceTxAmount, stripeFee, netProfit } = getNetProfit(payment);
   return (
     payment['Balance Tx Amount'] !== undefined
     && payment['Stripe Fee'] !== undefined
-    && Object.values(getNetProfit(payment)).every(Number.isFinite)
+    && Math.abs(netProfit - (balanceTxAmount - stripeFee)) <= 0.01
   );
 }
 
 function isUnpaidInvoice(payment: AirtableSubscriptionPayment): boolean {
   if (payment['Is Trial']) return true;
-  return hasNetProfit(payment) ? getNetProfit(payment).netProfit <= 0 : payment.Price === 0;
+  return hasReliableNetProfit(payment)
+    ? getNetProfit(payment).netProfit <= 0
+    : payment.Price === 0;
 }
 
 const getInvoiceId = (payment: AirtableSubscriptionPayment) => payment['Invoice ID'] || '(no id)';
@@ -160,8 +164,8 @@ export function pickPayableInvoice(
   if (second && !(toTime(first.Date) < toTime(second.Date))) {
     return needsFix(`invoices ${getInvoiceId(first)} and ${getInvoiceId(second)} start together with no Date order - cannot tell which is first`);
   }
-  if (!hasNetProfit(first)) {
-    return needsFix(`first paid invoice ${getInvoiceId(first)} has no Balance Tx Amount, Stripe Fee or Net Profit`);
+  if (!hasReliableNetProfit(first)) {
+    return needsFix(`first paid invoice ${getInvoiceId(first)} has a missing or inconsistent Balance Tx Amount, Stripe Fee or Net Profit`);
   }
   return { payment: first };
 }
@@ -176,14 +180,7 @@ export function priceInvoice(
   }
   const { rate, minDays, maxDays } = INTERVAL_RULES[interval];
 
-  // Catches the Airtable formula changing under us.
-  const { balanceTxAmount, stripeFee, netProfit } = getNetProfit(payment);
-  if (Math.abs(netProfit - (balanceTxAmount - stripeFee)) > 0.01) {
-    return {
-      note: `Net Profit ${netProfit} != Balance Tx Amount ${balanceTxAmount} - Stripe Fee ${stripeFee}`,
-    };
-  }
-
+  const { netProfit } = getNetProfit(payment);
   const periodMs = toTime(payment['Period End Date']) - toTime(payment['Period Start Date']);
   const periodDays = periodMs / ONE_DAY_IN_MS;
   if (Number.isNaN(periodDays) || periodDays < minDays || periodDays > maxDays) {
