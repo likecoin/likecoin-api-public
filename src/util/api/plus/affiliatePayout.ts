@@ -133,7 +133,8 @@ const toTime = (date?: string) => new Date(date || '').getTime();
  * The first invoice the subscriber actually paid for, the only one that earns commission.
  * Skips the trial invoice and any period zeroed by a 100%-off coupon,
  * which looks like an ordinary invoice but nets 0.
- * When the net of the first one is missing, a person has to fix the data.
+ * `Date` is when Airtable got the row, so it only orders invoices of the same period;
+ * when the first one or its net cannot be told for sure, a person has to fix the data.
  */
 export function pickPayableInvoice(
   payments: AirtableSubscriptionPayment[],
@@ -147,7 +148,18 @@ export function pickPayableInvoice(
     };
   }
 
-  const [first] = paid.sort((a, b) => toTime(a.Date) - toTime(b.Date));
+  const undated = paid.find((p) => Number.isNaN(toTime(p['Period Start Date'])));
+  if (undated) {
+    return needsFix(`invoice ${getInvoiceId(undated)} has no Period Start Date - cannot tell which is first`);
+  }
+  const firstStart = Math.min(...paid.map((p) => toTime(p['Period Start Date'])));
+  const [first, second] = paid
+    .filter((p) => toTime(p['Period Start Date']) === firstStart)
+    // An undated row sorts first, so it is the one compared below.
+    .sort((a, b) => (toTime(a.Date) || 0) - (toTime(b.Date) || 0));
+  if (second && !(toTime(first.Date) < toTime(second.Date))) {
+    return needsFix(`invoices ${getInvoiceId(first)} and ${getInvoiceId(second)} start together with no Date order - cannot tell which is first`);
+  }
   if (!hasNetProfit(first)) {
     return needsFix(`first paid invoice ${getInvoiceId(first)} has no Balance Tx Amount, Stripe Fee or Net Profit`);
   }

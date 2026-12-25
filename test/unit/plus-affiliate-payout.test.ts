@@ -170,7 +170,30 @@ describe('invoice rules', () => {
     });
   });
 
+  it('orders by period start, not by when the row reached Airtable', () => {
+    const lateFirst = startingAt('in_first', NOV, { Date: '2026-12-20T00:00:00.000Z' });
+    expect(pickPayableInvoice([startingAt('in_renewal', DEC), lateFirst]))
+      .toEqual({ payment: lateFirst });
+  });
+
+  it('falls back to Date for invoices of the same period', () => {
+    const first = startingAt('in_first', NOV);
+    const second = startingAt('in_second', NOV, { Date: '2026-11-20T00:00:00.000Z' });
+    expect(pickPayableInvoice([second, first])).toEqual({ payment: first });
+  });
+
   it.each([
+    ['an invoice has no Period Start Date', [
+      startingAt('in_first', NOV), startingAt('in_undated', DEC, { 'Period Start Date': undefined }),
+    ], /in_undated has no Period Start Date/],
+    ['invoices of the same period share a Date', [
+      startingAt('in_a', NOV), startingAt('in_b', NOV),
+    ], /cannot tell which is first/],
+    ['an invoice of the same period has no Date', [
+      startingAt('in_a', NOV),
+      startingAt('in_b', NOV, { Date: DEC }),
+      startingAt('in_c', NOV, { Date: undefined }),
+    ], /cannot tell which is first/],
     ['the first paid invoice has no Balance Tx Amount', [
       startingAt('in_first', NOV, { ...uncharged, Price: 8, 'Stripe Fee': 1 }), startingAt('in_renewal', DEC),
     ], /in_first has no Balance Tx Amount/],
