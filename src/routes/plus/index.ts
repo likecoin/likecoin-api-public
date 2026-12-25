@@ -59,6 +59,7 @@ import {
   createPlusGiftCheckoutSession,
   getPlusGiftCartData,
 } from '../../util/api/plus/gift';
+import { retryPlusOpenInvoice } from '../../util/api/plus/retry';
 import publisher from '../../util/gcloudPub';
 import { getUserWithCivicLikerPropertiesByWallet } from '../../util/api/users';
 import { resolveAttributionUserId } from '../../util/api/users/handle';
@@ -825,16 +826,7 @@ router.post('/retry', jwtAuth('write:plus'), async (req, res, next) => {
     if (subscriptionStatus && subscriptionStatus !== 'past_due') {
       throw new ValidationError('Subscription is not in past_due status.', 400);
     }
-    const stripe = getStripeClient();
-    const invoices = await stripe.invoices.list({
-      subscription: subscriptionId,
-      status: 'open',
-      limit: 1,
-    });
-    if (!invoices.data.length) {
-      throw new ValidationError('No open invoice found for this subscription.', 404);
-    }
-    await stripe.invoices.pay(invoices.data[0].id);
+    await retryPlusOpenInvoice(subscriptionId);
     res.sendStatus(200);
   } catch (error) {
     next(error);
