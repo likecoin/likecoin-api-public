@@ -93,7 +93,7 @@ export async function handleNFTBookStripeSessionCustomer(
   }, { merge: true });
 }
 
-const SUBSCRIPTION_AFFILIATE_PAYOUTS_COLLECTION = 'subscriptionAffiliatePayouts';
+export const SUBSCRIPTION_AFFILIATE_PAYOUTS_COLLECTION = 'subscriptionAffiliatePayouts';
 const SUBSCRIPTION_AFFILIATE_REPORT_LIMIT = 250;
 
 export interface SubscriptionAffiliateReportEntry {

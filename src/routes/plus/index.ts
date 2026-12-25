@@ -8,6 +8,8 @@ import { ValidationError } from '../../util/ValidationError';
 import {
   PlusAffiliateParamsSchema,
   PlusAffiliateResponseSchema,
+  PlusAffiliateSettleBodySchema,
+  PlusAffiliateSettleResponseSchema,
   PlusCartIdParamsSchema,
   PlusGiftCartStatusResponseSchema,
   PlusGiftNewBodySchema,
@@ -36,6 +38,8 @@ import { plusSettleAdminAuth } from '../../middleware/plus-settle-admin-auth';
 import {
   getUsageDayId, isPlusReadingFunded, recordPlusReadingUsage,
 } from '../../util/api/plus/revenueShare';
+import { formatAffiliatePayoutCSV } from '../../util/api/plus/affiliatePayout';
+import { settlePlusAffiliatePayouts } from '../../util/api/plus/affiliatePayoutJob';
 import { formatPlusSettleCSV, settlePlusReadingPeriod, sweepPlusReadingPendingPayouts } from '../../util/api/plus/settleJob';
 import { getBookUserInfo, getBookUserInfoFromWallet, getBookUserInfoFromLikerId } from '../../util/api/likernft/book/user';
 import type { NFTBookUserData } from '../../types/book';
@@ -179,6 +183,24 @@ router.post('/admin/reading/sweep', plusSettleAdminAuth, validateBody(PlusSweepB
     const { dryRun = false } = req.body;
     const result = await sweepPlusReadingPendingPayouts({ dryRun });
     sendValidatedJSON(res, PlusSweepResponseSchema, { success: true, ...result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin/cron: pay the month's Plus subscription affiliate commission via Stripe Connect,
+// including commission left pending by earlier runs. `dryRun` returns the plan only.
+// `?format=csv` returns one row per unpaid subscription as a downloadable file.
+router.post('/admin/affiliate/settle', plusSettleAdminAuth, validateQuery(PlusSettleQuerySchema), validateBody(PlusAffiliateSettleBodySchema), async (req, res, next) => {
+  try {
+    const { periodId, dryRun = false } = req.body;
+    const result = await settlePlusAffiliatePayouts({ periodId, dryRun });
+    if (req.query.format === 'csv') {
+      res.attachment(`plus-affiliate-payout-${result.periodId}${dryRun ? '-dryrun' : ''}.csv`);
+      res.send(formatAffiliatePayoutCSV(result.rows));
+      return;
+    }
+    sendValidatedJSON(res, PlusAffiliateSettleResponseSchema, { success: true, ...result });
   } catch (err) {
     next(err);
   }

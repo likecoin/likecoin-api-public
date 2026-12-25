@@ -11,6 +11,7 @@ import {
 import { getUserWithCivicLikerPropertiesByWallet } from './api/users';
 import { parseImageURLFromMetadata } from './api/likernft/metadata';
 import { TransactionFeeInfo } from './api/likernft/book/type';
+import { ValidationError } from './ValidationError';
 
 interface AirtablePublicationRecordParams {
   name?: string | { zh: string, en: string };
@@ -1224,4 +1225,93 @@ export async function updateAirtablePlusGiftSalesRecord({
     // eslint-disable-next-line no-console
     console.error(error);
   }
+}
+
+// The view, not this code, decides which subscriptions are attributed to an affiliate.
+const AFFILIATE_SUBSCRIPTIONS_VIEW = 'Affiliate';
+const AFFILIATE_PAYOUT_TX_FIELD = 'Affiliate Payout Tx';
+const SUBSCRIPTION_PAYMENTS_CHUNK_SIZE = 50;
+
+export interface AirtableAffiliateSubscription {
+  recordId: string;
+  subscriptionId: string;
+  subscribedAt: string;
+  channel: string;
+  status: string;
+  paymentRecordIds: string[];
+  payoutTx: string;
+}
+
+export interface AirtableSubscriptionPayment {
+  'Invoice ID'?: string;
+  Date?: string;
+  'Is Trial'?: boolean;
+  'Period Interval'?: string;
+  'Period Start Date'?: string;
+  'Period End Date'?: string;
+  Price?: number;
+  Currency?: string;
+  'Balance Tx Amount'?: number;
+  'Stripe Fee'?: number;
+  'Net Profit'?: number;
+  'Balance Tx Exchange Rate'?: number;
+}
+
+// Unlike the best-effort writers above, the affiliate payout helpers throw:
+// a swallowed read would look like an empty batch, and a swallowed write like a finished one.
+function getAffiliatePayoutBase(): Airtable.Base {
+  if (!base) throw new Error('Airtable base is not initialized');
+  if (!SUBSCRIPTIONS_TABLE_ID) {
+    throw new ValidationError('AIRTABLE_SUBSCRIPTIONS_TABLE_NOT_CONFIGURED', 501);
+  }
+  return base;
+}
+
+// eslint-disable-next-line max-len
+export async function fetchAirtableAffiliateSubscriptions(): Promise<AirtableAffiliateSubscription[]> {
+  const records = await getAffiliatePayoutBase()(SUBSCRIPTIONS_TABLE_ID)
+    .select({
+      view: AFFILIATE_SUBSCRIPTIONS_VIEW,
+      fields: ['Subscription ID', 'Created', 'Channel', 'Payments', AFFILIATE_PAYOUT_TX_FIELD, 'Status'],
+    })
+    .all();
+  return records.map((record) => ({
+    recordId: record.id,
+    subscriptionId: String(record.get('Subscription ID') || ''),
+    subscribedAt: String(record.get('Created') || ''),
+    channel: String(record.get('Channel') || '').trim(),
+    status: String(record.get('Status') || ''),
+    paymentRecordIds: (record.get('Payments') as string[] | undefined) || [],
+    payoutTx: String(record.get(AFFILIATE_PAYOUT_TX_FIELD) || ''),
+  }));
+}
+
+export async function fetchAirtableSubscriptionPayments(
+  recordIds: string[],
+): Promise<Map<string, AirtableSubscriptionPayment>> {
+  const paymentsById = new Map<string, AirtableSubscriptionPayment>();
+  for (let i = 0; i < recordIds.length; i += SUBSCRIPTION_PAYMENTS_CHUNK_SIZE) {
+    const chunk = recordIds.slice(i, i + SUBSCRIPTION_PAYMENTS_CHUNK_SIZE);
+    // eslint-disable-next-line no-await-in-loop
+    const records = await getAffiliatePayoutBase()(SUBSCRIPTION_PAYMENT_TABLE_ID)
+      .select({
+        filterByFormula: `OR(${chunk.map((id) => `RECORD_ID()='${id}'`).join(',')})`,
+        fields: [
+          'Invoice ID', 'Date', 'Is Trial', 'Period Interval',
+          'Period Start Date', 'Period End Date', 'Price', 'Currency',
+          'Balance Tx Amount', 'Stripe Fee', 'Net Profit', 'Balance Tx Exchange Rate',
+        ],
+      })
+      .all();
+    records.forEach((record) => paymentsById.set(record.id, record.fields));
+  }
+  return paymentsById;
+}
+
+export async function updateAirtableAffiliatePayoutTx(
+  recordId: string,
+  transferId: string,
+): Promise<void> {
+  await getAffiliatePayoutBase()(SUBSCRIPTIONS_TABLE_ID)
+    .update(recordId, { [AFFILIATE_PAYOUT_TX_FIELD]: transferId });
 }

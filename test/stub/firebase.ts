@@ -31,12 +31,24 @@ export const makeTimestampFromMillis = (millis: number) => makeTimestampStub(new
 // Matches real Firestore: null is stored as null, only the delete sentinel removes the field.
 export const FIELD_VALUE_DELETE = Symbol('__FIELD_VALUE_DELETE__');
 
+const INCREMENT_AMOUNT = Symbol('__INCREMENT_AMOUNT__');
+
+// Recurses into maps, where real callers nest increments too.
+function resolveIncrement(value: any, current?: any): unknown {
+  if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  const amount = value[INCREMENT_AMOUNT];
+  if (amount !== undefined) return (typeof current === 'number' ? current : 0) + amount;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, resolveIncrement(item, current?.[key])]),
+  );
+}
+
 // Mock firebase-admin types
 const admin = {
   firestore: {
     FieldValue: {
       serverTimestamp: () => makeTimestampStub(new Date()),
-      increment: (n: number) => n,
+      increment: (n: number) => ({ [INCREMENT_AMOUNT]: n }),
       arrayUnion: (...items: unknown[]) => items,
       arrayRemove: (...items: unknown[]) => items,
       delete: () => FIELD_VALUE_DELETE,
@@ -142,14 +154,14 @@ function docUpdate(
       if (value === FIELD_VALUE_DELETE) {
         delete cursor[leaf];
       } else {
-        cursor[leaf] = value;
+        cursor[leaf] = resolveIncrement(value, cursor[leaf]);
       }
     } else if (value === FIELD_VALUE_DELETE) {
       // eslint-disable-next-line no-param-reassign
       delete (obj as any)[key];
     } else {
       // eslint-disable-next-line no-param-reassign
-      (obj as any)[key] = value;
+      (obj as any)[key] = resolveIncrement(value, (obj as any)[key]);
     }
   });
   return Promise.resolve();
@@ -174,7 +186,9 @@ function docSet(
     return docUpdate(data, id, obj, setData);
   }
   const pushData: StubData = {
-    ...setData,
+    ...Object.fromEntries(
+      Object.entries(setData).map(([key, value]) => [key, resolveIncrement(value)]),
+    ),
     id,
   } as StubData;
   data.push(pushData);
@@ -408,8 +422,11 @@ export const likePlusGiftCartCollection = createCollection([]) as
 export const likerIdHandleCollection = createCollection(likerIdHandleData) as
   CollectionReference<LikerIdHandleData>;
 
+// Firestore serialises conflicting transactions, so the stub runs them one at a time.
+let lastTransaction: Promise<unknown> = Promise.resolve();
+
 function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise<any> {
-  return updateFunc({
+  const run = lastTransaction.then(() => updateFunc({
     get: (ref: any) => ref.get(),
     create: (ref: any, data: any) => ref.create(data),
     // Real Transaction.set writes over an existing doc (and honours merge);
@@ -417,7 +434,9 @@ function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise
     set: (ref: any, data: any, config = {}) => ref.set(data, config),
     update: (ref: any, data: any) => ref.update(data),
     delete: (ref: any) => ref.delete(),
-  });
+  }));
+  lastTransaction = run.catch(() => undefined);
+  return run;
 }
 
 function createDb(): Firestore {
