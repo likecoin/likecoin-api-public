@@ -31,12 +31,20 @@ export const makeTimestampFromMillis = (millis: number) => makeTimestampStub(new
 // Matches real Firestore: null is stored as null, only the delete sentinel removes the field.
 export const FIELD_VALUE_DELETE = Symbol('__FIELD_VALUE_DELETE__');
 
+const INCREMENT_AMOUNT = Symbol('__INCREMENT_AMOUNT__');
+
+function resolveIncrement(value: any, current?: unknown): unknown {
+  const amount = value?.[INCREMENT_AMOUNT];
+  if (amount === undefined) return value;
+  return (typeof current === 'number' ? current : 0) + amount;
+}
+
 // Mock firebase-admin types
 const admin = {
   firestore: {
     FieldValue: {
       serverTimestamp: () => makeTimestampStub(new Date()),
-      increment: (n: number) => n,
+      increment: (n: number) => ({ [INCREMENT_AMOUNT]: n }),
       arrayUnion: (...items: unknown[]) => items,
       arrayRemove: (...items: unknown[]) => items,
       delete: () => FIELD_VALUE_DELETE,
@@ -142,14 +150,14 @@ function docUpdate(
       if (value === FIELD_VALUE_DELETE) {
         delete cursor[leaf];
       } else {
-        cursor[leaf] = value;
+        cursor[leaf] = resolveIncrement(value, cursor[leaf]);
       }
     } else if (value === FIELD_VALUE_DELETE) {
       // eslint-disable-next-line no-param-reassign
       delete (obj as any)[key];
     } else {
       // eslint-disable-next-line no-param-reassign
-      (obj as any)[key] = value;
+      (obj as any)[key] = resolveIncrement(value, (obj as any)[key]);
     }
   });
   return Promise.resolve();
@@ -174,7 +182,9 @@ function docSet(
     return docUpdate(data, id, obj, setData);
   }
   const pushData: StubData = {
-    ...setData,
+    ...Object.fromEntries(
+      Object.entries(setData).map(([key, value]) => [key, resolveIncrement(value)]),
+    ),
     id,
   } as StubData;
   data.push(pushData);
