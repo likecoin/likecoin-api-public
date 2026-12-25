@@ -6,14 +6,17 @@ import axiosist from './axiosist';
 import { jwtSign } from './jwt';
 import { userCollection } from '../../src/util/firebase';
 
-const { mockList, mockPay } = vi.hoisted(() => ({
+const { mockList, mockPay, mockRetrieve } = vi.hoisted(() => ({
   mockList: vi.fn(),
   mockPay: vi.fn(),
+  mockRetrieve: vi.fn(),
 }));
 
 vi.mock('../../src/util/stripe', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/util/stripe')>(),
-  getStripeClient: () => ({ invoices: { list: mockList, pay: mockPay } }),
+  getStripeClient: () => ({
+    invoices: { list: mockList, pay: mockPay, retrieve: mockRetrieve },
+  }),
 }));
 
 const TEST_USER = 'testing';
@@ -40,6 +43,7 @@ describe('POST /plus/retry', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockList.mockReset().mockResolvedValue({ data: [{ id: TEST_INVOICE_ID }] });
     mockPay.mockReset().mockResolvedValue({ id: TEST_INVOICE_ID, status: 'paid' });
+    mockRetrieve.mockReset().mockResolvedValue({ id: TEST_INVOICE_ID, status: 'open' });
     await userCollection.doc(TEST_USER).update({
       likerPlus: { subscriptionId: 'sub_test', subscriptionStatus: 'past_due' },
     } as any);
@@ -78,6 +82,24 @@ describe('POST /plus/retry', () => {
     const res = await retry();
     expect(res.status).toBe(402);
     expect(res.data).toBe('PAYMENT_AUTHENTICATION_REQUIRED');
+  });
+
+  it.each([
+    ['paid', 200],
+    ['void', 404],
+    ['open', 500],
+  ])('resolves rejected payment by latest invoice status (%s)', async (status, expected) => {
+    mockPay.mockRejectedValue(stripeError(400));
+    mockRetrieve.mockResolvedValue({ id: TEST_INVOICE_ID, status });
+    const res = await retry();
+    expect(res.status).toBe(expected);
+  });
+
+  it('keeps 500 when invoice status is unavailable', async () => {
+    mockPay.mockRejectedValue(stripeError(400));
+    mockRetrieve.mockRejectedValue(stripeError(500));
+    const res = await retry();
+    expect(res.status).toBe(500);
   });
 
   it.each([

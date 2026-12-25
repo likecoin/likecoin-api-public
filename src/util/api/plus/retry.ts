@@ -33,6 +33,17 @@ export async function retryPlusOpenInvoice(subscriptionId: string): Promise<void
     if (error instanceof Stripe.errors.StripeCardError) {
       throw new ValidationError('PAYMENT_DECLINED', 402);
     }
+    // Stripe may settle or void the invoice after it was listed,
+    // and that rejection carries no error code, so check the status instead.
+    if (error instanceof Stripe.errors.StripeInvalidRequestError) {
+      const status = await stripe.invoices.retrieve(invoice.id)
+        .then((latestInvoice) => latestInvoice.status)
+        .catch(() => null);
+      if (status === 'paid') return;
+      if (status === 'void') {
+        throw new ValidationError('No open invoice found for this subscription.', 404);
+      }
+    }
     throw error;
   }
 }
