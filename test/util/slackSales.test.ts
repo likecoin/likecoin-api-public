@@ -276,7 +276,9 @@ describe('sales notification fallback', () => {
   it.each([
     ['an API error', () => postMock.mockResolvedValueOnce({ data: { ok: false, error: 'not_in_channel' } })],
     ['a rate limit', () => postMock.mockRejectedValueOnce({ response: { status: 429 } })],
-  ])('goes on to the webhook when Slack rejects the message with %s', async (_, mockRejection) => {
+    ['a failed DNS lookup', () => postMock.mockRejectedValueOnce({ code: 'ENOTFOUND' })],
+    ['a refused connection', () => postMock.mockRejectedValueOnce({ code: 'ECONNREFUSED' })],
+  ])('goes on to the webhook after %s', async (_, mockRejection) => {
     mockRejection();
     await sendMerchSalesSlackNotification(merchOrder);
     expect(getPostedUrls()).toEqual([POST_MESSAGE_URL, SALES_WEBHOOK_URL]);
@@ -284,6 +286,7 @@ describe('sales notification fallback', () => {
 
   it.each([
     ['a timeout', () => postMock.mockRejectedValueOnce({ code: 'ECONNABORTED' })],
+    ['a dropped connection', () => postMock.mockRejectedValueOnce({ code: 'ECONNRESET' })],
     ['a server error', () => postMock.mockRejectedValueOnce({ response: { status: 503 } })],
     ['an internal error', () => postMock.mockResolvedValueOnce({ data: { ok: false, error: 'internal_error' } })],
   ])('does not risk a duplicate after %s', async (_, mockFailure) => {

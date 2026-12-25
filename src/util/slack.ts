@@ -81,10 +81,13 @@ const IS_LISTING_NOTIFICATION_ENABLED = !!(
 );
 
 // Slack certainly did not post the message, so sending it another way cannot duplicate it
-class SlackMessageRejectedError extends Error {}
+class SlackMessageNotPostedError extends Error {}
 
 // Slack may raise these after it has already posted the message
 const SLACK_AMBIGUOUS_ERRORS = ['fatal_error', 'internal_error'];
+
+// Raised before a connection opens, so Slack never received the request
+const PRE_CONNECTION_ERROR_CODES = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED'];
 
 // chat.postMessage answers HTTP 200 even on failure, so check `ok` and throw.
 // Callers await this before replying to slash commands, which Slack cuts off at 3s.
@@ -119,13 +122,16 @@ async function postSlackBotMessage({
     const { code, response } = err as { code?: string; response?: { status?: number } };
     const status = response?.status;
     const message = `Slack chat.postMessage request failed: ${status || code || 'unknown'}`;
-    if (status && status >= 400 && status < 500) throw new SlackMessageRejectedError(message);
+    const isNotPosted = status
+      ? status >= 400 && status < 500
+      : PRE_CONNECTION_ERROR_CODES.includes(code || '');
+    if (isNotPosted) throw new SlackMessageNotPostedError(message);
     throw new Error(message);
   }
   if (!data?.ok) {
     const message = `Slack chat.postMessage failed: ${data?.error}`;
     if (data?.error && !SLACK_AMBIGUOUS_ERRORS.includes(data.error)) {
-      throw new SlackMessageRejectedError(message);
+      throw new SlackMessageNotPostedError(message);
     }
     throw new Error(message);
   }
@@ -458,8 +464,8 @@ async function postSalesNotification({
       return;
     } catch (err) {
       // After a timeout or a 5xx the message may be in the channel already,
-      // so only a definite rejection goes on to the webhook.
-      if (!(err instanceof SlackMessageRejectedError)) throw err;
+      // so only a definite failure to post goes on to the webhook.
+      if (!(err instanceof SlackMessageNotPostedError)) throw err;
       // eslint-disable-next-line no-console
       console.error(`Sales Slack notification falls back to the webhook: ${err.message}`);
     }
