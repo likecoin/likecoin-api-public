@@ -12,6 +12,7 @@ import {
   deleteDocxReviewObject,
   getDocxReviewDownloadUrl,
   getDocxReviewObject,
+  hasDocxReviewBucket,
   startDocxReviewUpload,
 } from '../../../gcloudStorage';
 import { sendDocxReviewEmail } from '../../../ses';
@@ -30,6 +31,13 @@ const STORAGE_CONCURRENCY = 10;
 // Without the letters and digits that are read for one another, as the author may quote it.
 const ID_LETTERS = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 const createId = () => Array.from({ length: 10 }, () => ID_LETTERS[randomInt(ID_LETTERS.length)]).join('');
+
+export const isDocxReviewEnabled = () => !!docxReviewCollection && hasDocxReviewBucket();
+
+function reviewRef(id: string) {
+  if (!docxReviewCollection) throw new ValidationError('DOCX_REVIEW_NOT_CONFIGURED', 501);
+  return docxReviewCollection.doc(id);
+}
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -59,7 +67,8 @@ export async function createDocxReview(
   requestOrigin?: string,
 ): Promise<{ id: string; uploadUrls: string[] }> {
   const id = createId();
-  const createdAt = Date.now();
+  const ref = reviewRef(id);
+  const createdAt = Timestamp.now();
   const origin = getUploadOrigin(requestOrigin);
   let uploadUrls: string[];
   try {
@@ -70,7 +79,7 @@ export async function createDocxReview(
     // The error may quote an upload URL, so it goes no further.
     throw new ValidationError('DOCX_REVIEW_STORAGE_FAILED', 502);
   }
-  await docxReviewCollection.doc(id).create({
+  await ref.create({
     wallet,
     status: 'uploading',
     files,
@@ -79,7 +88,7 @@ export async function createDocxReview(
     isRevoked: false,
     downloads: [],
     createdAt,
-    expireAt: Timestamp.fromMillis(createdAt + RETENTION_MS),
+    expireAt: Timestamp.fromMillis(createdAt.toMillis() + RETENTION_MS),
   });
   return { id, uploadUrls };
 }
@@ -104,11 +113,11 @@ async function checkUploads(id: string, files: DocxReviewFile[]) {
  * is marked as sent: a failure in between sends another on the author's next try, not none.
  */
 export async function completeDocxReview(wallet: string, id: string): Promise<{ id: string }> {
-  const ref = docxReviewCollection.doc(id);
+  const ref = reviewRef(id);
   const data = (await ref.get()).data();
   if (!data || data.wallet !== wallet) throw new ValidationError('DOCX_REVIEW_NOT_FOUND', 404);
   if (data.status === 'sent') return { id };
-  if (!data.request || Date.now() > data.createdAt + UPLOAD_WINDOW_MS) {
+  if (!data.request || Date.now() > data.createdAt.toMillis() + UPLOAD_WINDOW_MS) {
     throw new ValidationError('DOCX_REVIEW_EXPIRED', 410);
   }
   await checkUploads(id, data.files);
@@ -130,13 +139,13 @@ export async function completeDocxReview(wallet: string, id: string): Promise<{ 
         // After the hash, so that no server or proxy sees the token in a request line.
         url: `https://${API_EXTERNAL_HOSTNAME}/likernft/book/docx/review/${id}/files/${index}#${token}`,
       })),
-      expireDate: new Date(data.createdAt + RETENTION_MS).toISOString().slice(0, 10),
+      expireDate: data.expireAt.toDate().toISOString().slice(0, 10),
     });
   } catch {
     // Not passed on either: an SDK error may hold the message, and the links in it.
     throw new ValidationError('DOCX_REVIEW_EMAIL_FAILED', 502);
   }
-  await ref.update({ status: 'sent', sentAt: Date.now(), request: FieldValue.delete() } as any);
+  await ref.update({ status: 'sent', sentAt: Timestamp.now(), request: FieldValue.delete() } as any);
   return { id };
 }
 
@@ -145,19 +154,22 @@ export async function openDocxReviewFile(
   index: number,
   token: string,
 ): Promise<{ url: string }> {
-  const ref = docxReviewCollection.doc(id);
+  const ref = reviewRef(id);
   const data = (await ref.get()).data();
   const file = data?.files[index];
   // One answer for all of these, so that it tells nothing about which requests there are.
   if (!data || !file || data.isRevoked || !data.tokenHashes.includes(hashOf(token))) {
     throw new ValidationError('DOCX_REVIEW_LINK_INVALID', 404);
   }
-  if (Date.now() > data.createdAt + RETENTION_MS) throw new ValidationError('DOCX_REVIEW_EXPIRED', 410);
+  if (Date.now() > data.expireAt.toMillis()) {
+    throw new ValidationError('DOCX_REVIEW_EXPIRED', 410);
+  }
   const url = await getDocxReviewDownloadUrl(objectPathOf(id, index, file), file.name);
   await db.runTransaction(async (t) => {
     const { downloads } = (await t.get(ref)).data() as DocxReviewData;
     t.update(ref, {
-      downloads: [...downloads, { index, time: Date.now() }].slice(-MAX_DOWNLOADS_KEPT),
+      downloads: [...downloads, { fileIndex: index, time: Timestamp.now() }]
+        .slice(-MAX_DOWNLOADS_KEPT),
     });
   });
   return { url };

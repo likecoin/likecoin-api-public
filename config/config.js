@@ -95,8 +95,10 @@ config.EBOOK_PROTECTED_BUCKET = process.env.EBOOK_PROTECTED_BUCKET || '';
 // disabled and DRM-free uploads keep going straight to Arweave from the client.
 config.EBOOK_OPEN_BUCKET = process.env.EBOOK_OPEN_BUCKET || '';
 // Private bucket for manuscripts that authors hand over for a manual check; its
-// lifecycle rule deletes them after 90 days. Empty = the feature is off.
+// lifecycle rule deletes them after 90 days. The feature is off unless the
+// collection for the requests, FIRESTORE_DOCX_REVIEWS_ROOT, is set too.
 config.DOCX_REVIEW_BUCKET = process.env.DOCX_REVIEW_BUCKET || '';
+config.FIRESTORE_DOCX_REVIEWS_ROOT = process.env.FIRESTORE_DOCX_REVIEWS_ROOT;
 
 config.LIKER_NFT_TARGET_ADDRESS = '';
 

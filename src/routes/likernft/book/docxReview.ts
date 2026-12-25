@@ -5,17 +5,17 @@ import RateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 import { TEST_MODE } from '../../../constant';
 import { jwtAuth } from '../../../middleware/jwt';
-import { requireToolWallet } from '../../../middleware/toolWallet';
+import { requireEVMWallet } from '../../../middleware/evmWallet';
 import { validateBody } from '../../../middleware/validate';
 import {
   completeDocxReview,
   createDocxReview,
+  isDocxReviewEnabled,
   openDocxReviewFile,
 } from '../../../util/api/likernft/book/docxReview';
 import { DocxReviewBodySchema, DocxReviewLinkBodySchema } from '../../../util/api/likernft/book/schemas';
 import type { DocxReviewBody } from '../../../util/api/likernft/book/schemas';
 import { withReservedToolQuota } from '../../../util/api/tools/quota';
-import { isDocxReviewEnabled } from '../../../util/gcloudStorage';
 import { ValidationError } from '../../../util/ValidationError';
 
 const router = Router();
@@ -23,10 +23,10 @@ const router = Router();
 const limiterOf = (max: number) => RateLimit({
   windowMs: 60 * 1000,
   max: TEST_MODE ? Number.MAX_SAFE_INTEGER : max,
-  keyGenerator: (req) => req.user?.wallet || ipKeyGenerator(req.ip || ''),
+  keyGenerator: (req) => req.user?.wallet || ipKeyGenerator(req.headers['x-real-ip'] as string || req.ip || ''),
 });
 
-// Lets the page offer the check only where there is a bucket to take the files.
+// Lets the page offer the check only where it is configured.
 router.get('/', (_req, res) => {
   res.set('Cache-Control', 'no-store').json({ isEnabled: isDocxReviewEnabled() });
 });
@@ -50,7 +50,7 @@ function logEvent(event: string, data: Record<string, unknown>) {
 router.post(
   '/',
   jwtAuth('write:tools'),
-  requireToolWallet,
+  requireEVMWallet,
   limiterOf(5),
   validateBody(DocxReviewBodySchema),
   async (req, res, next) => {
@@ -74,7 +74,7 @@ router.post(
 router.post(
   '/:id/complete',
   jwtAuth('write:tools'),
-  requireToolWallet,
+  requireEVMWallet,
   limiterOf(10),
   async (req, res, next) => {
     try {

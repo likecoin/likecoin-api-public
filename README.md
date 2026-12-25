@@ -35,11 +35,15 @@ Runtime config lives in `config/config.js` (CommonJS, env-driven). Secrets (`con
 
 ## Manual checks of Word conversions
 
-Authors can hand a manuscript over to the team (`/likernft/book/docx/review`). It is off unless `DOCX_REVIEW_BUCKET` names a private bucket that deletes objects after 90 days.
+Authors can hand a manuscript over to the team (`/likernft/book/docx/review`). It is off unless both of these are set:
+
+- `DOCX_REVIEW_BUCKET`: a private bucket that deletes objects after 90 days.
+- `FIRESTORE_DOCX_REVIEWS_ROOT`: the Firestore collection for the requests, with a TTL policy on `expireAt`.
+
+How it works:
 
 - The team gets an email with a link to each file. A link is good for 90 days and gives a download URL that lasts 10 minutes.
-- To revoke every link of a request, set `isRevoked` to `true` on its Firestore document. The collection is named after `FIRESTORE_LIKER_NFT_BOOK_USER_ROOT` with `DocxReview` added, and the document ID is the reference in the email's subject.
-- `expireAt` on the same documents is meant for a Firestore TTL policy.
+- To revoke every link of a request, set `isRevoked` to `true` on its document in the `FIRESTORE_DOCX_REVIEWS_ROOT` collection. The document ID is the reference in the email's subject.
 
 ## Contributing
 

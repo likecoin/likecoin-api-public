@@ -19,9 +19,9 @@ export interface DocxReviewData {
   tokenHashes: string[];
   // Set by hand to stop every link of this request.
   isRevoked: boolean;
-  downloads: { index: number; time: number }[];
-  createdAt: number;
-  sentAt?: number;
+  downloads: { fileIndex: number; time: Timestamp }[];
+  createdAt: Timestamp;
+  sentAt?: Timestamp;
   // For a Firestore TTL policy.
   expireAt: Timestamp;
 }
