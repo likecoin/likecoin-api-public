@@ -16,6 +16,7 @@ import type {
   ConfigData,
   OAuthClientInfo,
 } from '../../src/types/firestore';
+import type { DocxReviewData } from '../../src/types/docxReview';
 
 // Stub a Firestore Timestamp-like object whose closure remembers the captured Date,
 // so toDate() and toMillis() are consistent across re-reads.
@@ -75,6 +76,7 @@ const likeNftBookData: StubData[] = [];
 const likeNftBookUserData: StubData[] = [];
 const configData: StubData[] = [];
 const likerIdHandleData: StubData[] = [];
+const docxReviewData: StubData[] = [];
 
 // Load test data
 try {
@@ -102,6 +104,7 @@ export function resetTestData() {
   likeNftBookUserData.length = 0;
   configData.length = 0;
   likerIdHandleData.length = 0;
+  docxReviewData.length = 0;
 }
 
 function docData(obj: StubData): any {
@@ -284,36 +287,26 @@ function collectionWhere(data: StubData[], field: any = '', op = '', value: any 
 }
 
 function collectionDoc(data: StubData[], id: string): any {
-  let docObj: any;
-  const obj = data.find((d) => d.id === id);
-  if (obj) {
-    const cloneObj = cloneDeep(obj);
-    docObj = {
-      exists: true,
-      id: obj.id,
-      data: () => docData(cloneObj),
-    };
-    if (!obj.collection) {
-      obj.collection = {};
-    }
-  } else {
-    docObj = {
-      exists: false,
-      id,
-      data: () => undefined,
-    };
-  }
+  // Looked up at call time, so that a ref sees what was written since it was taken.
+  const find = () => data.find((d) => d.id === id);
 
   return {
     get: async function get() {
-      return Promise.resolve({
-        ...docObj,
-        ref: this,
-      });
+      const current = find();
+      if (!current) {
+        return {
+          exists: false, id, data: () => undefined, ref: this,
+        };
+      }
+      const { collection, ...fields } = current;
+      const cloneObj = cloneDeep(fields) as StubData;
+      return {
+        exists: true, id, data: () => docData(cloneObj), ref: this,
+      };
     },
     set: async (setData: Partial<StubData>, config = {}) => docSet(data, id, setData, config),
     create: async (setData: Partial<StubData>) => {
-      const existing = data.find((item) => item.id === id);
+      const existing = find();
       if (existing) {
         const error = new Error('Document already exists');
         (error as any).code = 6;
@@ -322,8 +315,7 @@ function collectionDoc(data: StubData[], id: string): any {
       return docSet(data, id, setData);
     },
     update: async (updateData: Partial<StubData>) => {
-      // Looked up at call time, so a ref taken before create() can still update.
-      const current = obj || data.find((item) => item.id === id);
+      const current = find();
       if (current) {
         return docUpdate(data, id, current, updateData);
       }
@@ -332,12 +324,14 @@ function collectionDoc(data: StubData[], id: string): any {
       throw error;
     },
     delete: async () => {
+      const obj = find();
       if (obj) {
         return docDelete(data, obj);
       }
       throw new Error('Doc not exists for deletion.');
     },
     collection: (collectionId: string) => {
+      const obj = find();
       if (obj) {
         if (!obj.collection) {
           obj.collection = {};
@@ -407,6 +401,8 @@ export const likePlusGiftCartCollection = createCollection([]) as
   CollectionReference<PlusGiftCartData>;
 export const likerIdHandleCollection = createCollection(likerIdHandleData) as
   CollectionReference<LikerIdHandleData>;
+export const docxReviewCollection = createCollection(docxReviewData) as
+  CollectionReference<DocxReviewData>;
 
 function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise<any> {
   return updateFunc({

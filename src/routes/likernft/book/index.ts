@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import docx from './docx';
+import docxReview from './docxReview';
 import indd from './indd';
 import purchase from './purchase';
 import sponsorship from './sponsorship';
@@ -11,6 +12,7 @@ import user from './user';
 const router = Router();
 
 router.use('/docx', docx);
+router.use('/docx/review', docxReview);
 router.use('/indd', indd);
 router.use('/purchase', purchase);
 router.use('/sponsorship', sponsorship);

@@ -33,6 +33,15 @@ CI (CircleCI, `cimg/node:24.10`) runs **lint → build → start (background) �
 
 Runtime config lives in `config/config.js` (CommonJS, env-driven). Secrets (`config/secret.js`, `config/serviceAccountKey.json`, `config/arweave-key.json`, `config/aws.json`) are gitignored — obtain them from a maintainer before running outside CI.
 
+## Manual checks of Word conversions
+
+Authors can hand a manuscript over to the team (`/likernft/book/docx/review`). It is off unless both of these are set:
+
+- `DOCX_REVIEW_BUCKET`: a private bucket that deletes objects after 90 days.
+- `FIRESTORE_DOCX_REVIEWS_ROOT`: the Firestore collection for the requests, with a TTL policy on `expireAt`.
+
+The team gets an email with a link to each file. A link is good for 90 days and gives a download URL that lasts 10 minutes.
+
 ## Contributing
 
 Architecture, conventions, build pipeline gotchas, and testing setup are documented in [AGENTS.md](./AGENTS.md). Read it before making non-trivial changes.

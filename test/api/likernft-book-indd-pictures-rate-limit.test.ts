@@ -5,6 +5,7 @@ import express from 'express';
 import axiosist from 'axiosist';
 import inddRouter from '../../src/routes/likernft/book/indd';
 import errorHandler from '../../src/middleware/errorHandler';
+import { testingWallet2, testingWallet3 } from './data';
 
 // Test mode lifts the per-minute cap, so turn it off to exercise the real limit.
 // TEST_MODE also picks the test JWT secret, hence the stubbed jwtAuth.
@@ -45,11 +46,11 @@ describe('indd pictures rate limit', () => {
     const statuses: number[] = [];
     for (let i = 0; i < 61; i += 1) {
       // eslint-disable-next-line no-await-in-loop
-      statuses.push((await post('0xrate-limited')).status);
+      statuses.push((await post(testingWallet2)).status);
     }
 
     expect(statuses.slice(0, 60)).toEqual(Array(60).fill(200));
     expect(statuses[60]).toBe(429);
-    expect((await post('0xanother-wallet')).status).toBe(200);
+    expect((await post(testingWallet3)).status).toBe(200);
   });
 });
