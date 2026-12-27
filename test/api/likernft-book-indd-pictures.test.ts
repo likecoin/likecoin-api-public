@@ -5,7 +5,7 @@ import axiosist from './axiosist';
 import { jwtSign } from './jwt';
 import { testingLikeWallet1, testingWallet3 } from './data';
 import { likeNFTBookUserCollection } from '../../src/util/firebase';
-import { ToolFailureError } from '../../src/util/api/tools/quota';
+import { ToolFailureError, getToolDailyLimit } from '../../src/util/api/tools/quota';
 
 const { judgeInddPictures } = vi.hoisted(() => ({ judgeInddPictures: vi.fn() }));
 
@@ -73,7 +73,7 @@ describe('POST /likernft/book/indd/pictures', () => {
 
   it('stops at the daily quota', async () => {
     await likeNFTBookUserCollection.doc(WALLET)
-      .set({ toolUsage: { inddPages: 200 }, toolUsageDate: today() } as any);
+      .set({ toolUsage: { inddPages: getToolDailyLimit('inddPages') }, toolUsageDate: today() } as any);
     const res = await post({ image: IMAGE, items: [ITEM] });
 
     expect(res.status).toBe(403);

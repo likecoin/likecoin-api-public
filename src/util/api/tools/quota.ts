@@ -1,3 +1,4 @@
+import { IS_TESTNET } from '../../../constant';
 import { db, likeNFTBookUserCollection, FieldValue } from '../../firebase';
 import { ValidationError } from '../../ValidationError';
 import { TOOL_DAILY_LIMITS } from '../../../../config/config';
@@ -5,7 +6,12 @@ import { getTodayUTC } from '../arweave/quota';
 
 // The deployed config.js overrides the repo one,
 // so a newly added key reads as undefined in prod until ops adds it.
-const DEFAULT_TOOL_DAILY_LIMITS = { docxParagraphs: 30000, docxReviews: 5, inddPages: 200 };
+const DEFAULT_TOOL_DAILY_LIMITS = {
+  docxParagraphs: 30000,
+  docxReviews: 5,
+  // About five books of 40 pages with pictures to judge; the test site converts many in a day.
+  inddPages: IS_TESTNET ? 2000 : 200,
+};
 
 export type ToolName = keyof typeof DEFAULT_TOOL_DAILY_LIMITS;
 
@@ -22,6 +28,11 @@ export class ToolFailureError extends ValidationError {
   }
 }
 
+export const getToolDailyLimit = (tool: ToolName): number => (
+  (TOOL_DAILY_LIMITS as Partial<Record<ToolName, number>> | undefined)?.[tool]
+    ?? DEFAULT_TOOL_DAILY_LIMITS[tool]
+);
+
 async function checkAndReserveToolQuota(
   wallet: string,
   tool: ToolName,
@@ -36,7 +47,7 @@ async function checkAndReserveToolQuota(
     const data = doc.data();
     const usage = data?.toolUsageDate === today ? { ...data.toolUsage } : {};
     const used = (usage[tool] || 0) + amount;
-    const limit = TOOL_DAILY_LIMITS?.[tool] ?? DEFAULT_TOOL_DAILY_LIMITS[tool];
+    const limit = getToolDailyLimit(tool);
     if (data?.isUnlimitedToolUsage !== true && used > limit) {
       throw new ValidationError('DAILY_QUOTA_EXCEEDED', 403);
     }
