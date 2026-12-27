@@ -4,7 +4,7 @@ import {
 import axiosist from './axiosist';
 import { jwtSign } from './jwt';
 import { testingLikeWallet1, testingWallet2, testingWallet3 } from './data';
-import { docxReviewCollection } from '../../src/util/firebase';
+import { db, docxReviewCollection, Timestamp } from '../../src/util/firebase';
 import { ses } from '../../src/util/ses';
 
 const store = vi.hoisted(() => ({
@@ -232,6 +232,76 @@ describe('likernft/book/docx/review', () => {
       // eslint-disable-next-line no-await-in-loop
       expect((await call(`/${id}/files/0/link`, { token }, null)).status).toBe(200);
     }
+  });
+
+  // The stub runs transactions side by side, where Firestore has one that meets another wait.
+  const takeTransactionsInTurn = () => {
+    const run = db.runTransaction.bind(db);
+    let last: Promise<unknown> = Promise.resolve();
+    vi.spyOn(db, 'runTransaction').mockImplementation((fn: any) => {
+      const next = last.then(() => run(fn));
+      last = next.catch(() => undefined);
+      return next as any;
+    });
+  };
+
+  it('sends one email for two requests at the same time', async () => {
+    takeTransactionsInTurn();
+    const id = await create();
+    arrive(id);
+    let finish = () => undefined as void;
+    sendEmail.mockImplementation(() => new Promise<void>((resolve) => {
+      finish = resolve;
+    }) as never);
+    const both = [call(`/${id}/complete`, {}), call(`/${id}/complete`, {})];
+    const refused = await Promise.race(both);
+    expect([refused.status, refused.data]).toEqual([409, 'DOCX_REVIEW_SENDING']);
+    finish();
+    expect((await Promise.all(both)).map(({ status }) => status).sort()).toEqual([200, 409]);
+
+    expect((await call(`/${id}/complete`, {})).status).toBe(200);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    const record = await recordOf(id);
+    expect(record.status).toBe('sent');
+    expect(record.tokenHashes).toHaveLength(1);
+    expect(record.sendingUntil).toBeUndefined();
+  });
+
+  it('lets another request send where the first one died', async () => {
+    const id = await create();
+    arrive(id);
+    const setLease = (ms: number) => docxReviewCollection!.doc(id)
+      .update({ sendingUntil: Timestamp.fromMillis(Date.now() + ms) });
+    await setLease(60000);
+    expect((await call(`/${id}/complete`, {})).status).toBe(409);
+    await setLease(-1);
+    expect((await call(`/${id}/complete`, {})).status).toBe(200);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on where Firestore runs its own transaction again', async () => {
+    const id = await create();
+    arrive(id);
+    const run = db.runTransaction.bind(db);
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce((async (fn: any) => {
+      await run(fn);
+      return run(fn);
+    }) as any);
+    expect((await call(`/${id}/complete`, {})).status).toBe(200);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect((await recordOf(id)).tokenHashes).toHaveLength(1);
+  });
+
+  it('lets the author try again at once where the record could not be marked', async () => {
+    const id = await create();
+    arrive(id);
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const now = vi.spyOn(Timestamp, 'now').mockImplementationOnce(() => { throw new Error('UNAVAILABLE'); });
+    expect((await call(`/${id}/complete`, {})).status).toBe(500);
+    now.mockRestore();
+    quiet.mockRestore();
+    expect((await call(`/${id}/complete`, {})).status).toBe(200);
+    expect((await recordOf(id)).status).toBe('sent');
   });
 
   it('gives a new link to whoever holds the token, and keeps a record of it', async () => {

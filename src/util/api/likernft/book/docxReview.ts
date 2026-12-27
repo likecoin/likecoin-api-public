@@ -25,6 +25,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const RETENTION_MS = 90 * DAY_MS;
 // The session URL that GCS gives is good for a week.
 const UPLOAD_WINDOW_MS = 6 * DAY_MS;
+// How long one request has to send the email before another may take over from it.
+const SEND_LEASE_MS = 5 * 60 * 1000;
 const MAX_DOWNLOADS_KEPT = 500;
 const STORAGE_CONCURRENCY = 10;
 
@@ -38,6 +40,10 @@ function reviewRef(id: string) {
   if (!docxReviewCollection) throw new ValidationError('DOCX_REVIEW_NOT_CONFIGURED', 501);
   return docxReviewCollection.doc(id);
 }
+
+const isLastOf = ({ tokenHashes }: DocxReviewData, hash: string) => (
+  tokenHashes[tokenHashes.length - 1] === hash
+);
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -107,9 +113,24 @@ async function checkUploads(id: string, files: DocxReviewFile[]) {
   if (missing.length) throw new ValidationError('DOCX_REVIEW_INCOMPLETE', 409, { missing });
 }
 
+// Lets the author try again at once, unless another request has taken over since.
+async function releaseSend(ref: ReturnType<typeof reviewRef>, tokenHash: string) {
+  try {
+    await db.runTransaction(async (t) => {
+      const latest = (await t.get(ref)).data() as DocxReviewData;
+      if (isLastOf(latest, tokenHash)) {
+        t.update(ref, { sendingUntil: FieldValue.delete() });
+      }
+    });
+  } catch {
+    // It runs out by itself.
+  }
+}
+
 /**
  * Once every file has arrived, tells the team. The email goes out before the request
  * is marked as sent: a failure in between sends another on the author's next try, not none.
+ * Only one request at a time may send; `sendingUntil` runs out should that one die.
  */
 export async function completeDocxReview(wallet: string, id: string): Promise<{ id: string }> {
   const ref = reviewRef(id);
@@ -122,29 +143,51 @@ export async function completeDocxReview(wallet: string, id: string): Promise<{ 
   await checkUploads(id, data.files);
 
   const token = randomBytes(32).toString('base64url');
-  // Added to, not replaced, so that the links of an email already sent go on working.
-  await db.runTransaction(async (t) => {
+  const tokenHash = hashOf(token);
+  const isOurs = await db.runTransaction(async (t) => {
     const latest = (await t.get(ref)).data() as DocxReviewData;
-    t.update(ref, { tokenHashes: [...latest.tokenHashes, hashOf(token)] });
-  });
-  try {
-    await sendDocxReviewEmail({
-      id,
-      wallet,
-      ...data.request,
-      files: data.files.map(({ name, size }, index) => ({
-        name,
-        size,
-        // After the hash, so that no server or proxy sees the token in a request line.
-        url: `https://${API_EXTERNAL_HOSTNAME}/likernft/book/docx/review/${id}/files/${index}#${token}`,
-      })),
-      expireDate: data.expireAt.toDate().toISOString().slice(0, 10),
+    if (latest.status === 'sent') return false;
+    // Firestore may run this again after a commit whose answer was lost.
+    if (isLastOf(latest, tokenHash)) return true;
+    if (latest.sendingUntil && latest.sendingUntil.toMillis() > Date.now()) {
+      throw new ValidationError('DOCX_REVIEW_SENDING', 409);
+    }
+    t.update(ref, {
+      // Added to, not replaced, so that the links of an email already sent go on working.
+      tokenHashes: [...latest.tokenHashes, tokenHash],
+      sendingUntil: Timestamp.fromMillis(Date.now() + SEND_LEASE_MS),
     });
-  } catch {
-    // Not passed on either: an SDK error may hold the message, and the links in it.
-    throw new ValidationError('DOCX_REVIEW_EMAIL_FAILED', 502);
+    return true;
+  });
+  if (!isOurs) return { id };
+  try {
+    try {
+      await sendDocxReviewEmail({
+        id,
+        wallet,
+        ...data.request,
+        files: data.files.map(({ name, size }, index) => ({
+          name,
+          size,
+          // After the hash, so that no server or proxy sees the token in a request line.
+          url: `https://${API_EXTERNAL_HOSTNAME}/likernft/book/docx/review/${id}/files/${index}#${token}`,
+        })),
+        expireDate: data.expireAt.toDate().toISOString().slice(0, 10),
+      });
+    } catch {
+      // Not passed on: an SDK error may hold the message, and the links in it.
+      throw new ValidationError('DOCX_REVIEW_EMAIL_FAILED', 502);
+    }
+    await ref.update({
+      status: 'sent',
+      sentAt: Timestamp.now(),
+      request: FieldValue.delete(),
+      sendingUntil: FieldValue.delete(),
+    } as any);
+  } catch (err) {
+    await releaseSend(ref, tokenHash);
+    throw err;
   }
-  await ref.update({ status: 'sent', sentAt: Timestamp.now(), request: FieldValue.delete() } as any);
   return { id };
 }
 

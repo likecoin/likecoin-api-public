@@ -17,6 +17,8 @@ export interface DocxReviewData {
   request?: { title: string; author: string; email: string; message: string };
   // One for each email sent, as a retry may send another; only the emails hold the tokens.
   tokenHashes: string[];
+  // While a request is sending the email; past this time another may.
+  sendingUntil?: Timestamp;
   downloads: { fileIndex: number; time: Timestamp }[];
   createdAt: Timestamp;
   sentAt?: Timestamp;
