@@ -194,7 +194,10 @@ async function planRow(
       needsFix: true,
     };
   }
-  const picked = pickPayableInvoice(payments);
+  const picked = await pickPayableInvoice(
+    payments,
+    (invoiceId) => getStripeClient().invoices.retrieve(invoiceId),
+  );
   if ('note' in picked) return { ...row, ...picked };
 
   const { payment } = picked;
@@ -212,7 +215,7 @@ async function planRow(
   });
 
   const priced = priceInvoice(payment);
-  if ('note' in priced) return { ...row, note: priced.note };
+  if ('note' in priced) return { ...row, ...priced };
   row.netProfit = priced.netProfit.toFixed(2);
   row.rate = priced.rate;
 

@@ -3,10 +3,12 @@ import {
 } from 'vitest';
 
 const {
-  mockTransferCreate, mockAccountRetrieve, mockUpdateTx, mockSlackReport, airtable,
+  mockTransferCreate, mockAccountRetrieve, mockInvoiceRetrieve,
+  mockUpdateTx, mockSlackReport, airtable,
 } = vi.hoisted(() => ({
   mockTransferCreate: vi.fn(),
   mockAccountRetrieve: vi.fn(),
+  mockInvoiceRetrieve: vi.fn(),
   mockUpdateTx: vi.fn(),
   mockSlackReport: vi.fn(),
   airtable: { subscriptions: [] as any[], payments: new Map<string, any>() },
@@ -17,6 +19,7 @@ vi.mock('../../src/util/stripe', async (importOriginal) => ({
   getStripeClient: () => ({
     transfers: { create: mockTransferCreate },
     accounts: { retrieve: mockAccountRetrieve },
+    invoices: { retrieve: mockInvoiceRetrieve },
   }),
 }));
 
@@ -38,6 +41,7 @@ vi.mock('../../src/util/slack', async (importOriginal) => ({
 import { settlePlusAffiliatePayouts } from '../../src/util/api/plus/affiliatePayoutJob';
 import {
   formatAffiliatePayoutCSV,
+  getInvoiceCoverage,
   getPreviousMonthPeriodId,
   pickPayableInvoice,
   priceInvoice,
@@ -84,6 +88,31 @@ const trial = () => monthly(1, {
   'Period End Date': '2026-10-08T00:00:00.000Z',
 });
 
+const toSeconds = (date: string) => new Date(date).getTime() / 1000;
+
+// Stripe invoice lines: a renewal, and what a mid-term plan change adds.
+const invoiceLine = (amount: number, start: string, end: string, overrides = {}) => ({
+  amount,
+  discount_amounts: [],
+  period: { start: toSeconds(start), end: toSeconds(end) },
+  parent: { subscription_item_details: { proration: false } },
+  ...overrides,
+});
+const prorated = (amount: number, start: string, end: string) => invoiceLine(amount, start, end, {
+  parent: { invoice_item_details: { proration: true } },
+});
+const invoiceOf = (lines: any[], overrides = {}) => ({
+  lines: { data: lines, has_more: false, ...overrides },
+}) as any;
+
+// Unless a test says otherwise, an invoice charges exactly the period on its Airtable row.
+let stripeInvoices: Record<string, any> = {};
+async function retrieveInvoice(id: string) {
+  if (stripeInvoices[id]) return stripeInvoices[id];
+  const payment = [...airtable.payments.values()].find((p) => p['Invoice ID'] === id);
+  return invoiceOf([invoiceLine(800, payment['Period Start Date'], payment['Period End Date'])]);
+}
+
 function addSubscription(subscriptionId: string, channel: string, payments: any[]) {
   const paymentRecordIds = payments.map((_, i) => `rec_${subscriptionId}_${i}`);
   payments.forEach((p, i) => airtable.payments.set(paymentRecordIds[i], p));
@@ -124,6 +153,8 @@ beforeEach(async () => {
     return { id: `tr_${transferCount}` };
   });
   mockAccountRetrieve.mockReset().mockResolvedValue(ACTIVE);
+  stripeInvoices = {};
+  mockInvoiceRetrieve.mockReset().mockImplementation(retrieveInvoice);
   // Behaves like the real base: a written tx is seen by the next read.
   mockUpdateTx.mockReset().mockImplementation(async (recordId: string, transferId: string) => {
     airtable.subscriptions.find((s) => s.recordId === recordId).payoutTx = transferId;
@@ -157,29 +188,31 @@ describe('invoice rules', () => {
   const uncharged = {
     Price: 0, 'Balance Tx Amount': undefined, 'Stripe Fee': undefined, 'Net Profit': 0,
   };
+  const fullMonth = async () => invoiceOf([invoiceLine(800, '2026-11-08', '2026-12-08')]);
+  const pick = (payments: any[]) => pickPayableInvoice(payments, fullMonth);
   const NOV = '2026-11-08T00:00:00.000Z';
   const DEC = '2026-12-08T00:00:00.000Z';
 
-  it('skips the trial and a fully discounted period, then takes the earliest paid invoice', () => {
+  it('skips the trial and a fully discounted period, then takes the earliest paid invoice', async () => {
     const free = startingAt('in_free', '2026-10-08T00:00:00.000Z', uncharged);
     const first = startingAt('in_first', NOV);
     const renewal = startingAt('in_renewal', DEC);
-    expect(pickPayableInvoice([renewal, trial(), free, first])).toEqual({ payment: first });
-    expect(pickPayableInvoice([trial(), free])).toEqual({
+    expect(await pick([renewal, trial(), free, first])).toEqual({ payment: first });
+    expect(await pick([trial(), free])).toEqual({
       note: 'no paid invoice yet (2 invoice(s): 1 trial, 1 zero-value)',
     });
   });
 
-  it('orders by period start, not by when the row reached Airtable', () => {
+  it('orders by period start, not by when the row reached Airtable', async () => {
     const lateFirst = startingAt('in_first', NOV, { Date: '2026-12-20T00:00:00.000Z' });
-    expect(pickPayableInvoice([startingAt('in_renewal', DEC), lateFirst]))
+    expect(await pick([startingAt('in_renewal', DEC), lateFirst]))
       .toEqual({ payment: lateFirst });
   });
 
-  it('falls back to Date for invoices of the same period', () => {
+  it('falls back to Date for invoices of the same period', async () => {
     const first = startingAt('in_first', NOV);
     const second = startingAt('in_second', NOV, { Date: '2026-11-20T00:00:00.000Z' });
-    expect(pickPayableInvoice([second, first])).toEqual({ payment: first });
+    expect(await pick([second, first])).toEqual({ payment: first });
   });
 
   it.each([
@@ -206,16 +239,16 @@ describe('invoice rules', () => {
     ['Net Profit does not add up', [
       startingAt('in_first', NOV, { 'Net Profit': 0 }), startingAt('in_renewal', DEC),
     ], /in_first has a missing or inconsistent/],
-  ])('leaves it to a person when %s', (_, payments, note) => {
-    expect(pickPayableInvoice(payments as any)).toEqual({
+  ])('leaves it to a person when %s', async (_, payments, note) => {
+    expect(await pick(payments)).toEqual({
       note: expect.stringMatching(note), needsFix: true,
     });
   });
 
-  it('ignores incomplete data on a later invoice', () => {
+  it('ignores incomplete data on a later invoice', async () => {
     const first = startingAt('in_first', NOV);
     const renewal = startingAt('in_renewal', DEC, { 'Balance Tx Amount': undefined });
-    expect(pickPayableInvoice([renewal, first])).toEqual({ payment: first });
+    expect(await pick([renewal, first])).toEqual({ payment: first });
   });
 
   it.each([
@@ -227,6 +260,42 @@ describe('invoice rules', () => {
 
   it('defaults the batch to the previous UTC month', () => {
     expect(getPreviousMonthPeriodId(new Date('2027-01-05T00:00:00Z'))).toBe('2026-12');
+  });
+});
+
+describe('getInvoiceCoverage', () => {
+  const START = '2026-10-08';
+  const SWITCH = '2026-10-20';
+  const MONTH_END = '2026-11-08';
+  const YEAR_END = '2027-10-20';
+  const topUp = [prorated(-300, SWITCH, MONTH_END), prorated(900, SWITCH, MONTH_END)];
+  const fullyDiscounted = invoiceLine(800, START, MONTH_END, {
+    discount_amounts: [{ amount: 800 }],
+  });
+
+  it.each([
+    ['a month', 'month', invoiceOf([invoiceLine(800, START, MONTH_END)]), 'full'],
+    ['a year with the unused month credited', 'year', invoiceOf([
+      prorated(-300, SWITCH, MONTH_END), invoiceLine(8000, SWITCH, YEAR_END),
+    ]), 'full'],
+    ['a renewal carrying an earlier proration', 'month', invoiceOf([
+      ...topUp, invoiceLine(1600, START, MONTH_END),
+    ]), 'full'],
+    ['a same-interval top-up', 'month', invoiceOf(topUp), 'partial'],
+    // Its remaining time is almost a month, yet it is still only a top-up.
+    ['a top-up on the first day', 'month', invoiceOf([
+      prorated(-790, '2026-10-09', MONTH_END), prorated(1580, '2026-10-09', MONTH_END),
+    ]), 'partial'],
+    ['a top-up beside a period discounted to nothing', 'month', invoiceOf([
+      ...topUp, fullyDiscounted,
+    ]), 'partial'],
+    ['a short period that is not a proration', 'month', invoiceOf([invoiceLine(800, START, SWITCH)]), 'unknown'],
+    ['a month on a yearly row', 'year', invoiceOf([invoiceLine(800, START, MONTH_END)]), 'unknown'],
+    ['a line without a parent', 'month', invoiceOf([invoiceLine(800, START, MONTH_END, { parent: null })]), 'unknown'],
+    ['prorations with more lines unread', 'month', invoiceOf(topUp, { has_more: true }), 'unknown'],
+    ['no lines', 'month', invoiceOf([]), 'unknown'],
+  ] as const)('reads %s', (_, interval, invoice, coverage) => {
+    expect(getInvoiceCoverage(invoice, interval)).toBe(coverage);
   });
 });
 
@@ -328,6 +397,126 @@ describe('settlePlusAffiliatePayouts', () => {
     expect(outcomes(result)).toEqual({ sub_1: 'blocked' });
     expect(result.needsFix).toHaveLength(1);
     expect(mockTransferCreate).not.toHaveBeenCalled();
+  });
+
+  describe('with a mid-term plan change', () => {
+    const FREE_START = '2026-10-08T00:00:00.000Z';
+    const SWITCH = '2026-10-20T00:00:00.000Z';
+    const NOV = '2026-11-08T00:00:00.000Z';
+    const DEC = '2026-12-08T00:00:00.000Z';
+    const free = () => monthly(0, {
+      'Invoice ID': 'in_free',
+      Price: 0,
+      'Balance Tx Amount': undefined,
+      'Stripe Fee': undefined,
+      Date: FREE_START,
+    });
+    // Airtable gives a top-up the subscription's whole period, like any other invoice.
+    const topUp = (overrides = {}) => {
+      stripeInvoices.in_topup = invoiceOf([
+        prorated(0, SWITCH, NOV), prorated(900, SWITCH, NOV),
+      ]);
+      return monthly(6, { 'Invoice ID': 'in_topup', Date: SWITCH, ...overrides });
+    };
+    const renewal = (net: number) => monthly(net, {
+      'Invoice ID': 'in_renewal', Date: NOV, 'Period Start Date': NOV, 'Period End Date': DEC,
+    });
+    const switchToYearly = (net: number, credit: number) => {
+      stripeInvoices.in_year = invoiceOf([
+        prorated(-credit, SWITCH, NOV), invoiceLine(8000, SWITCH, '2027-10-20T00:00:00.000Z'),
+      ]);
+      return yearly(net, {
+        Date: SWITCH, 'Period Start Date': SWITCH, 'Period End Date': '2027-10-20T00:00:00.000Z',
+      });
+    };
+
+    it('waits after a top-up in the free month, then pays the first full month only', async () => {
+      addSubscription('sub_1', '@payouta', [free(), topUp()]);
+      const waiting = await run();
+      expect(waiting.rows).toEqual([expect.objectContaining({
+        outcome: 'blocked', note: expect.stringContaining('waiting for the first full month'),
+      })]);
+      expect(waiting.needsFix).toEqual([]);
+
+      airtable.subscriptions = [];
+      addSubscription('sub_1', '@payouta', [free(), topUp(), renewal(15)]);
+      const result = await run();
+      expect(result).toMatchObject({ paidCents: 1500, needsFix: [] });
+      expect(result.rows[0].invoiceId).toBe('in_renewal');
+      await run();
+      expect(mockTransferCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not need the net of a top-up it skips', async () => {
+      addSubscription('sub_1', '@payouta', [
+        free(), topUp({ Price: 9, 'Balance Tx Amount': undefined }), renewal(15),
+      ]);
+      expect(await run()).toMatchObject({ paidCents: 1500, needsFix: [] });
+    });
+
+    it('pays the first full year when the free month is switched to yearly', async () => {
+      addSubscription('sub_1', '@payouta', [free(), switchToYearly(80, 0)]);
+      expect(await run()).toMatchObject({ paidCents: 2400, needsFix: [] });
+    });
+
+    it('pays a year on its actual net when a top-up is credited against it', async () => {
+      addSubscription('sub_1', '@payouta', [free(), topUp(), switchToYearly(74, 600)]);
+      expect(await run()).toMatchObject({ paidCents: 2220, needsFix: [] });
+    });
+
+    it.each([
+      ['a higher tier', () => topUp()],
+      ['yearly', () => switchToYearly(75, 500)],
+    ])('still pays the first month when a paying subscriber moves to %s', async (_, change) => {
+      addSubscription('sub_1', '@payouta', [monthly(7.5), change(), renewal(15)]);
+      const result = await run();
+      expect(result).toMatchObject({ paidCents: 750, needsFix: [] });
+      expect(result.rows[0].invoiceId).toBe('in_month');
+      expect(mockInvoiceRetrieve.mock.calls).toEqual([['in_month']]);
+    });
+
+    it.each([
+      ['Airtable', async () => { airtable.subscriptions[0].payoutTx = 'tr_old'; }],
+      ['the payouts ledger', async () => {
+        await likeNFTBookUserCollection.doc(WALLET_A).collection('subscriptionAffiliatePayouts')
+          .doc('sub_1').set({ transferId: 'tr_old' } as any);
+      }],
+      ['a claim', async () => {
+        await claimsRef().doc('sub_1').set({ status: 'paid', transferId: 'tr_old' } as any);
+      }],
+    ])('never pays again when the top-up was already commissioned in %s', async (_, markPaid) => {
+      addSubscription('sub_1', '@payouta', [free(), topUp(), renewal(15)]);
+      await markPaid();
+      expect(await run()).toMatchObject({ paidCents: 0, pendingCents: 0, transfers: [] });
+      expect(mockInvoiceRetrieve).not.toHaveBeenCalled();
+      expect(mockTransferCreate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Stripe cannot be read', monthly(7.5), () => {
+        mockInvoiceRetrieve.mockRejectedValue(new Error('no permission'));
+      }, /could not read invoice in_month.*no permission/],
+      ['the lines are unclear', monthly(7.5), () => {
+        stripeInvoices.in_month = invoiceOf([invoiceLine(800, FREE_START, SWITCH)]);
+      }, /cannot tell from Stripe/],
+      ['there is no Invoice ID', monthly(7.5, { 'Invoice ID': '' }), () => {}, /no Invoice ID/],
+      // The shape the RevenueCat webhook writes.
+      ['it is an App payment', monthly(7.5, {
+        'Invoice ID': '', 'Stripe Fee': undefined, 'Net Profit': 8.5,
+      }), () => {}, /no Invoice ID/],
+      ['Airtable disagrees on the period', monthly(7.5, { 'Period End Date': SWITCH }), () => {
+        stripeInvoices.in_month = invoiceOf([invoiceLine(800, FREE_START, NOV)]);
+      }, /period in Airtable/],
+    ])('leaves it to a person when %s', async (_, payment, arrange, reason) => {
+      addSubscription('sub_1', '@payouta', [payment, renewal(15)]);
+      arrange();
+      const result = await run();
+      expect(outcomes(result)).toEqual({ sub_1: 'blocked' });
+      expect(result.needsFix).toEqual([{
+        subscriptionId: 'sub_1', reason: expect.stringMatching(reason),
+      }]);
+      expect(mockTransferCreate).not.toHaveBeenCalled();
+    });
   });
 
   it('does not pay again on a re-run', async () => {

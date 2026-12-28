@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import type Stripe from 'stripe';
 import { ONE_DAY_IN_MS } from '../../../constant';
 import { buildCSV } from '../../csv';
 import type { AirtableSubscriptionPayment } from '../../airtable';
@@ -51,7 +52,7 @@ export interface AffiliatePayoutRow {
   transferId?: string;
   // How many transfers Stripe has definitely refused for this subscription.
   rejectedAttempts?: number;
-  // Blocked by Airtable data that a person has to complete.
+  // Blocked by missing or unclear data that a person has to check.
   needsFix?: true;
 }
 
@@ -133,16 +134,58 @@ const needsFix = (note: string) => ({ note, needsFix: true as const });
 
 const toTime = (date?: string) => new Date(date || '').getTime();
 
+const isInterval = (interval?: string): interval is AffiliatePayoutInterval => (
+  interval === 'month' || interval === 'year'
+);
+
+function isFullPeriod(interval: AffiliatePayoutInterval, periodDays: number): boolean {
+  const { minDays, maxDays } = INTERVAL_RULES[interval];
+  return periodDays >= minDays && periodDays <= maxDays;
+}
+
 /**
- * The first invoice the subscriber actually paid for, the only one that earns commission.
- * Skips the trial invoice and any period zeroed by a 100%-off coupon,
- * which looks like an ordinary invoice but nets 0.
- * `Date` is when Airtable got the row, so it only orders invoices of the same period;
- * when the first one or its net cannot be told for sure, a person has to fix the data.
+ * Whether an invoice charges for a whole month or year, or only for a mid-term plan change.
+ * Read from the lines because neither other source can tell:
+ * Airtable stores the subscription's whole period on both,
+ * and a switch from monthly to yearly bills a whole year as `subscription_update` too.
  */
-export function pickPayableInvoice(
+export function getInvoiceCoverage(
+  { lines }: Pick<Stripe.Invoice, 'lines'>,
+  interval?: string,
+): 'full' | 'partial' | 'unknown' {
+  if (!isInterval(interval)) return 'unknown';
+  const items = lines.data.map(({
+    amount, discount_amounts: discounts, parent, period,
+  }) => ({
+    isProration: (parent?.subscription_item_details || parent?.invoice_item_details)?.proration,
+    isCharged: amount > (discounts || []).reduce((total, discount) => total + discount.amount, 0),
+    periodDays: ((period.end - period.start) * 1000) / ONE_DAY_IN_MS,
+  }));
+  if (items.some(({ isProration, isCharged, periodDays }) => (
+    isProration === false && isCharged && isFullPeriod(interval, periodDays)
+  ))) return 'full';
+
+  // A whole period discounted to nothing is not paid for, so only the prorations count.
+  const isPartial = (
+    !lines.has_more
+    && items.some(({ isProration, isCharged }) => isProration && isCharged)
+    && items.every(({ isProration, isCharged }) => isProration || !isCharged)
+  );
+  return isPartial ? 'partial' : 'unknown';
+}
+
+/**
+ * The first invoice that paid for a whole month or year,
+ * the only one that earns commission.
+ * Skips the trial invoice, any period zeroed by a 100%-off coupon,
+ * which looks like an ordinary invoice but nets 0, and the top-up for a mid-term upgrade.
+ * `Date` is when Airtable got the row, so it only orders invoices of the same period;
+ * when the first one or its net cannot be told for sure, a person has to check.
+ */
+export async function pickPayableInvoice(
   payments: AirtableSubscriptionPayment[],
-): { payment: AirtableSubscriptionPayment } | { note: string; needsFix?: true } {
+  retrieveInvoice: (invoiceId: string) => Promise<Pick<Stripe.Invoice, 'lines'>>,
+): Promise<{ payment: AirtableSubscriptionPayment } | { note: string; needsFix?: true }> {
   if (!payments.length) return { note: 'no linked Subscription Payments found' };
   const paid = payments.filter((p) => !isUnpaidInvoice(p));
   if (!paid.length) {
@@ -156,26 +199,51 @@ export function pickPayableInvoice(
   if (undated) {
     return needsFix(`invoice ${getInvoiceId(undated)} has no Period Start Date - cannot tell which is first`);
   }
-  const firstStart = Math.min(...paid.map((p) => toTime(p['Period Start Date'])));
-  const [first, second] = paid
-    .filter((p) => toTime(p['Period Start Date']) === firstStart)
+  paid.sort((a, b) => (
+    toTime(a['Period Start Date']) - toTime(b['Period Start Date'])
     // An undated row sorts first, so it is the one compared below.
-    .sort((a, b) => (toTime(a.Date) || 0) - (toTime(b.Date) || 0));
-  if (second && !(toTime(first.Date) < toTime(second.Date))) {
-    return needsFix(`invoices ${getInvoiceId(first)} and ${getInvoiceId(second)} start together with no Date order - cannot tell which is first`);
+    || (toTime(a.Date) || 0) - (toTime(b.Date) || 0)
+  ));
+
+  // One at a time, so a later invoice is read only when all before it are partial.
+  for (const [index, payment] of paid.entries()) {
+    const next = paid[index + 1];
+    if (
+      next
+      && toTime(next['Period Start Date']) === toTime(payment['Period Start Date'])
+      && !(toTime(payment.Date) < toTime(next.Date))
+    ) {
+      return needsFix(`invoices ${getInvoiceId(payment)} and ${getInvoiceId(next)} start together with no Date order - cannot tell which is first`);
+    }
+
+    const { 'Invoice ID': invoiceId, 'Period Interval': interval } = payment;
+    if (!invoiceId) {
+      return needsFix('a paid invoice has no Invoice ID - cannot tell whether it covers a full period');
+    }
+    let coverage;
+    try {
+      coverage = getInvoiceCoverage(await retrieveInvoice(invoiceId), interval);
+    } catch (err) {
+      return needsFix(`could not read invoice ${invoiceId} from Stripe: ${err instanceof Error ? err.message : err}`);
+    }
+    if (coverage === 'unknown') {
+      return needsFix(`cannot tell from Stripe whether invoice ${invoiceId} covers a full ${interval || 'period'}`);
+    }
+    if (coverage === 'full') {
+      return hasReliableNetProfit(payment)
+        ? { payment }
+        : needsFix(`first paid invoice ${invoiceId} has a missing or inconsistent Balance Tx Amount, Stripe Fee or Net Profit`);
+    }
   }
-  if (!hasReliableNetProfit(first)) {
-    return needsFix(`first paid invoice ${getInvoiceId(first)} has a missing or inconsistent Balance Tx Amount, Stripe Fee or Net Profit`);
-  }
-  return { payment: first };
+  return { note: 'only mid-term upgrade charges so far - waiting for the first full month or year' };
 }
 
 export function priceInvoice(
   payment: AirtableSubscriptionPayment,
 ): { interval: AffiliatePayoutInterval; rate: number; netProfit: number; amountCents: number }
-  | { note: string } {
+  | { note: string; needsFix?: true } {
   const interval = payment['Period Interval'];
-  if (interval !== 'month' && interval !== 'year') {
+  if (!isInterval(interval)) {
     return { note: `unsupported Period Interval "${interval || '(empty)'}" - cannot pick a rate` };
   }
   const { rate, minDays, maxDays } = INTERVAL_RULES[interval];
@@ -183,11 +251,11 @@ export function priceInvoice(
   const { netProfit } = getNetProfit(payment);
   const periodMs = toTime(payment['Period End Date']) - toTime(payment['Period Start Date']);
   const periodDays = periodMs / ONE_DAY_IN_MS;
-  if (Number.isNaN(periodDays) || periodDays < minDays || periodDays > maxDays) {
-    return {
-      note: `invoice period is ${Number.isNaN(periodDays) ? 'unparseable' : `${periodDays.toFixed(1)}d`}, `
-        + `not a full ${interval} (${minDays}-${maxDays}d) - looks prorated/partial`,
-    };
+  if (!isFullPeriod(interval, periodDays)) {
+    return needsFix(
+      `invoice period in Airtable is ${Number.isNaN(periodDays) ? 'unparseable' : `${periodDays.toFixed(1)}d`}, `
+        + `not a full ${interval} (${minDays}-${maxDays}d)`,
+    );
   }
 
   // Rounded once, from dollars, exactly as the manual payout script did:
