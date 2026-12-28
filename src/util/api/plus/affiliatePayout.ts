@@ -151,7 +151,6 @@ export function getInvoiceCoverage(
   { lines }: Pick<Stripe.Invoice, 'lines'>,
   interval?: string,
 ): 'full' | 'partial' | 'unknown' {
-  if (!isInterval(interval)) return 'unknown';
   const items = lines.data.map(({
     amount, discount_amounts: discounts, parent, period,
   }) => ({
@@ -160,7 +159,10 @@ export function getInvoiceCoverage(
     periodDays: ((period.end - period.start) * 1000) / ONE_DAY_IN_MS,
   }));
   if (items.some(({ isProration, isCharged, periodDays }) => (
-    isProration === false && isCharged && isFullPeriod(interval, periodDays)
+    isProration === false
+    && isCharged
+    && isInterval(interval)
+    && isFullPeriod(interval, periodDays)
   ))) return 'full';
 
   // A whole period discounted to nothing is not paid for, so only the prorations count.
@@ -177,13 +179,13 @@ export function getInvoiceCoverage(
  * the only one that earns commission.
  * Skips the trial invoice, any period zeroed by a 100%-off coupon,
  * which looks like an ordinary invoice but nets 0, and the top-up for a mid-term upgrade.
- * Ordered by Stripe's creation time, because the Airtable dates are those of the webhook:
- * one delivered after a renewal puts the renewal's period on the original invoice.
+ * Taken from Stripe's own list, because Airtable can mislead about which is first:
+ * a failed write leaves no row, and a late webhook stores a later period.
  * When the first one or its net cannot be told for sure, a person has to check.
  */
 export async function pickPayableInvoice(
   payments: AirtableSubscriptionPayment[],
-  retrieveInvoice: (invoiceId: string) => Promise<Pick<Stripe.Invoice, 'created' | 'lines'>>,
+  listPaidInvoices: () => Promise<Pick<Stripe.ApiList<Stripe.Invoice>, 'data' | 'has_more'>>,
 ): Promise<{ payment: AirtableSubscriptionPayment } | { note: string; needsFix?: true }> {
   if (!payments.length) return { note: 'no linked Subscription Payments found' };
   const paid = payments.filter((p) => !isUnpaidInvoice(p));
@@ -197,29 +199,44 @@ export async function pickPayableInvoice(
   if (paid.some((p) => !p['Invoice ID'])) {
     return needsFix('a paid invoice has no Invoice ID - cannot tell which is the first full period');
   }
-  let invoices;
+  let stripeInvoices;
   try {
-    invoices = await Promise.all(paid.map(async (payment) => {
-      const id = payment['Invoice ID'] as string;
-      const invoice = await retrieveInvoice(id);
-      const coverage = getInvoiceCoverage(invoice, payment['Period Interval']);
-      return {
-        id, payment, coverage, created: invoice.created,
-      };
-    }));
+    stripeInvoices = await listPaidInvoices();
   } catch (err) {
     return needsFix(`could not read the paid invoices from Stripe: ${err instanceof Error ? err.message : err}`);
   }
+  // Newest first, so a cut-off list is missing the very invoices that matter.
+  if (stripeInvoices.has_more) return needsFix('too many Stripe invoices to tell which is first');
+  const charged = stripeInvoices.data.filter((invoice) => invoice.amount_paid > 0);
+  const chargedIds = new Set(charged.map(({ id }) => id));
+  const unlisted = paid.find((p) => !chargedIds.has(p['Invoice ID'] as string));
+  if (unlisted) {
+    return needsFix(`invoice ${unlisted['Invoice ID']} is not a paid Stripe invoice of this subscription`);
+  }
 
-  const [first, ...others] = invoices
-    .filter(({ coverage }) => coverage !== 'partial')
+  const paymentsByInvoiceId = new Map(payments.map((p) => [p['Invoice ID'], p]));
+  const [first, second] = charged
+    .map((invoice) => {
+      const payment = paymentsByInvoiceId.get(invoice.id);
+      return {
+        id: invoice.id,
+        created: invoice.created,
+        payment,
+        coverage: getInvoiceCoverage(invoice, payment?.['Period Interval']),
+      };
+    })
+    .filter(({ payment, coverage }) => (
+      coverage !== 'partial' && !(payment && isUnpaidInvoice(payment))
+    ))
     .sort((a, b) => a.created - b.created);
   if (!first) {
     return { note: 'only mid-term upgrade charges so far - waiting for the first full month or year' };
   }
-  const tied = others.find(({ id, created }) => id !== first.id && created === first.created);
-  if (tied) {
-    return needsFix(`invoices ${first.id} and ${tied.id} were created together - cannot tell which is first`);
+  if (second?.created === first.created) {
+    return needsFix(`invoices ${first.id} and ${second.id} were created together - cannot tell which is first`);
+  }
+  if (!first.payment) {
+    return needsFix(`first paid invoice ${first.id} has no linked Subscription Payments record`);
   }
   if (first.coverage === 'unknown') {
     return needsFix(`cannot tell from Stripe whether invoice ${first.id} covers a full ${first.payment['Period Interval'] || 'period'}`);

@@ -3,12 +3,12 @@ import {
 } from 'vitest';
 
 const {
-  mockTransferCreate, mockAccountRetrieve, mockInvoiceRetrieve,
+  mockTransferCreate, mockAccountRetrieve, mockInvoiceList,
   mockUpdateTx, mockSlackReport, airtable,
 } = vi.hoisted(() => ({
   mockTransferCreate: vi.fn(),
   mockAccountRetrieve: vi.fn(),
-  mockInvoiceRetrieve: vi.fn(),
+  mockInvoiceList: vi.fn(),
   mockUpdateTx: vi.fn(),
   mockSlackReport: vi.fn(),
   airtable: { subscriptions: [] as any[], payments: new Map<string, any>() },
@@ -19,7 +19,7 @@ vi.mock('../../src/util/stripe', async (importOriginal) => ({
   getStripeClient: () => ({
     transfers: { create: mockTransferCreate },
     accounts: { retrieve: mockAccountRetrieve },
-    invoices: { retrieve: mockInvoiceRetrieve },
+    invoices: { list: mockInvoiceList },
   }),
 }));
 
@@ -105,15 +105,22 @@ const invoiceOf = (lines: any[], overrides = {}) => ({
   lines: { data: lines, has_more: false, ...overrides },
 }) as any;
 
-// Unless a test says otherwise, an invoice charges exactly the period on its Airtable row.
+// Unless a test says otherwise, Stripe has exactly the invoices linked in Airtable,
+// each charging the period on its row.
 let stripeInvoices: Record<string, any> = {};
-async function retrieveInvoice(id: string) {
-  const payment = [...airtable.payments.values()].find((p) => p['Invoice ID'] === id);
+const toStripeInvoice = (payment: any) => ({
+  id: payment['Invoice ID'],
+  created: toSeconds(payment.Date),
+  amount_paid: payment.Price === 0 ? 0 : 800,
+  ...invoiceOf([invoiceLine(800, payment['Period Start Date'], payment['Period End Date'])]),
+  ...stripeInvoices[payment['Invoice ID']],
+});
+async function listInvoices({ subscription }: { subscription: string }) {
+  const { paymentRecordIds } = airtable.subscriptions
+    .find((s) => s.subscriptionId === subscription);
   return {
-    created: toSeconds(payment.Date),
-    ...(stripeInvoices[id] || invoiceOf([
-      invoiceLine(800, payment['Period Start Date'], payment['Period End Date']),
-    ])),
+    data: paymentRecordIds.map((id: string) => toStripeInvoice(airtable.payments.get(id))),
+    has_more: false,
   };
 }
 
@@ -158,7 +165,7 @@ beforeEach(async () => {
   });
   mockAccountRetrieve.mockReset().mockResolvedValue(ACTIVE);
   stripeInvoices = {};
-  mockInvoiceRetrieve.mockReset().mockImplementation(retrieveInvoice);
+  mockInvoiceList.mockReset().mockImplementation(listInvoices);
   // Behaves like the real base: a written tx is seen by the next read.
   mockUpdateTx.mockReset().mockImplementation(async (recordId: string, transferId: string) => {
     airtable.subscriptions.find((s) => s.recordId === recordId).payoutTx = transferId;
@@ -194,10 +201,19 @@ describe('invoice rules', () => {
   };
   const NOV = '2026-11-08T00:00:00.000Z';
   const DEC = '2026-12-08T00:00:00.000Z';
-  const created: Record<string, string> = { in_first: NOV, in_renewal: DEC, in_same: NOV };
-  const pick = (payments: any[]) => pickPayableInvoice(payments, async (id) => ({
-    ...invoiceOf([invoiceLine(800, NOV, DEC)]), created: toSeconds(created[id]),
-  }));
+  const created: Record<string, string> = {
+    in_trial: '2026-10-01', in_free: '2026-10-08', in_first: NOV, in_renewal: DEC, in_same: NOV,
+  };
+  const pick = (payments: any[], { unlinked = [] as any[], hasMore = false } = {}) => (
+    pickPayableInvoice(payments, async () => ({
+      data: [...new Map([...payments, ...unlinked].map((p) => [p['Invoice ID'], {
+        ...toStripeInvoice(p),
+        ...invoiceOf([invoiceLine(800, NOV, DEC)]),
+        created: toSeconds(created[p['Invoice ID']]),
+      }])).values()],
+      has_more: hasMore,
+    }))
+  );
 
   it('skips the trial and a fully discounted period, then takes the earliest paid invoice', async () => {
     const free = startingAt('in_free', '2026-10-08T00:00:00.000Z', uncharged);
@@ -213,6 +229,26 @@ describe('invoice rules', () => {
     // The original's webhook arrived after the renewal, so it was given the renewal's period.
     const lateFirst = startingAt('in_first', DEC, { Date: '2026-12-20T00:00:00.000Z' });
     expect(await pick([startingAt('in_renewal', DEC), lateFirst])).toEqual({ payment: lateFirst });
+  });
+
+  it('leaves it to a person when Stripe has an earlier invoice Airtable does not', async () => {
+    const renewal = startingAt('in_renewal', DEC);
+    expect(await pick([trial(), renewal], { unlinked: [startingAt('in_first', NOV)] })).toEqual({
+      note: expect.stringMatching(/in_first has no linked/), needsFix: true,
+    });
+  });
+
+  it('does not mind a missing row for a later or an uncharged invoice', async () => {
+    const first = startingAt('in_first', NOV);
+    const unlinked = [
+      startingAt('in_free', '2026-10-08T00:00:00.000Z', uncharged), startingAt('in_renewal', DEC),
+    ];
+    expect(await pick([first], { unlinked })).toEqual({ payment: first });
+  });
+
+  it('leaves it to a person when Stripe has more invoices than were read', async () => {
+    expect(await pick([startingAt('in_first', NOV)], { hasMore: true }))
+      .toMatchObject({ needsFix: true });
   });
 
   it('accepts one invoice recorded twice', async () => {
@@ -444,6 +480,9 @@ describe('settlePlusAffiliatePayouts', () => {
       const result = await run();
       expect(result).toMatchObject({ paidCents: 1500, needsFix: [] });
       expect(result.rows[0].invoiceId).toBe('in_renewal');
+      expect(mockInvoiceList).toHaveBeenLastCalledWith({
+        subscription: 'sub_1', status: 'paid', limit: 100,
+      });
       await run();
       expect(mockTransferCreate).toHaveBeenCalledTimes(1);
     });
@@ -488,17 +527,20 @@ describe('settlePlusAffiliatePayouts', () => {
       addSubscription('sub_1', '@payouta', [free(), topUp(), renewal(15)]);
       await markPaid();
       expect(await run()).toMatchObject({ paidCents: 0, pendingCents: 0, transfers: [] });
-      expect(mockInvoiceRetrieve).not.toHaveBeenCalled();
+      expect(mockInvoiceList).not.toHaveBeenCalled();
       expect(mockTransferCreate).not.toHaveBeenCalled();
     });
 
     it.each([
       ['Stripe cannot be read', monthly(7.5), () => {
-        mockInvoiceRetrieve.mockRejectedValue(new Error('no permission'));
+        mockInvoiceList.mockRejectedValue(new Error('no permission'));
       }, /could not read.*no permission/],
       ['the lines are unclear', monthly(7.5), () => {
         stripeInvoices.in_month = invoiceOf([invoiceLine(800, FREE_START, SWITCH)]);
       }, /cannot tell from Stripe/],
+      ['Stripe does not list the invoice', monthly(7.5), () => {
+        mockInvoiceList.mockResolvedValue({ data: [], has_more: false });
+      }, /not a paid Stripe invoice/],
       ['there is no Invoice ID', monthly(7.5, { 'Invoice ID': '' }), () => {}, /no Invoice ID/],
       // The shape the RevenueCat webhook writes.
       ['it is an App payment', monthly(7.5, {

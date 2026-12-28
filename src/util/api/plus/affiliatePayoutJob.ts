@@ -196,7 +196,9 @@ async function planRow(
   }
   const picked = await pickPayableInvoice(
     payments,
-    (invoiceId) => getStripeClient().invoices.retrieve(invoiceId),
+    () => getStripeClient().invoices.list({
+      subscription: row.subscriptionId, status: 'paid', limit: 100,
+    }),
   );
   if ('note' in picked) return { ...row, ...picked };
 
