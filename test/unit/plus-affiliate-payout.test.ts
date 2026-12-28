@@ -108,9 +108,13 @@ const invoiceOf = (lines: any[], overrides = {}) => ({
 // Unless a test says otherwise, an invoice charges exactly the period on its Airtable row.
 let stripeInvoices: Record<string, any> = {};
 async function retrieveInvoice(id: string) {
-  if (stripeInvoices[id]) return stripeInvoices[id];
   const payment = [...airtable.payments.values()].find((p) => p['Invoice ID'] === id);
-  return invoiceOf([invoiceLine(800, payment['Period Start Date'], payment['Period End Date'])]);
+  return {
+    created: toSeconds(payment.Date),
+    ...(stripeInvoices[id] || invoiceOf([
+      invoiceLine(800, payment['Period Start Date'], payment['Period End Date']),
+    ])),
+  };
 }
 
 function addSubscription(subscriptionId: string, channel: string, payments: any[]) {
@@ -188,10 +192,12 @@ describe('invoice rules', () => {
   const uncharged = {
     Price: 0, 'Balance Tx Amount': undefined, 'Stripe Fee': undefined, 'Net Profit': 0,
   };
-  const fullMonth = async () => invoiceOf([invoiceLine(800, '2026-11-08', '2026-12-08')]);
-  const pick = (payments: any[]) => pickPayableInvoice(payments, fullMonth);
   const NOV = '2026-11-08T00:00:00.000Z';
   const DEC = '2026-12-08T00:00:00.000Z';
+  const created: Record<string, string> = { in_first: NOV, in_renewal: DEC, in_same: NOV };
+  const pick = (payments: any[]) => pickPayableInvoice(payments, async (id) => ({
+    ...invoiceOf([invoiceLine(800, NOV, DEC)]), created: toSeconds(created[id]),
+  }));
 
   it('skips the trial and a fully discounted period, then takes the earliest paid invoice', async () => {
     const free = startingAt('in_free', '2026-10-08T00:00:00.000Z', uncharged);
@@ -203,29 +209,20 @@ describe('invoice rules', () => {
     });
   });
 
-  it('orders by period start, not by when the row reached Airtable', async () => {
-    const lateFirst = startingAt('in_first', NOV, { Date: '2026-12-20T00:00:00.000Z' });
-    expect(await pick([startingAt('in_renewal', DEC), lateFirst]))
-      .toEqual({ payment: lateFirst });
+  it('orders by when Stripe created the invoice, not by the Airtable dates', async () => {
+    // The original's webhook arrived after the renewal, so it was given the renewal's period.
+    const lateFirst = startingAt('in_first', DEC, { Date: '2026-12-20T00:00:00.000Z' });
+    expect(await pick([startingAt('in_renewal', DEC), lateFirst])).toEqual({ payment: lateFirst });
   });
 
-  it('falls back to Date for invoices of the same period', async () => {
+  it('accepts one invoice recorded twice', async () => {
     const first = startingAt('in_first', NOV);
-    const second = startingAt('in_second', NOV, { Date: '2026-11-20T00:00:00.000Z' });
-    expect(await pick([second, first])).toEqual({ payment: first });
+    expect(await pick([first, { ...first }])).toEqual({ payment: first });
   });
 
   it.each([
-    ['an invoice has no Period Start Date', [
-      startingAt('in_first', NOV), startingAt('in_undated', DEC, { 'Period Start Date': undefined }),
-    ], /in_undated has no Period Start Date/],
-    ['invoices of the same period share a Date', [
-      startingAt('in_a', NOV), startingAt('in_b', NOV),
-    ], /cannot tell which is first/],
-    ['an invoice of the same period has no Date', [
-      startingAt('in_a', NOV),
-      startingAt('in_b', NOV, { Date: DEC }),
-      startingAt('in_c', NOV, { Date: undefined }),
+    ['two invoices were created together', [
+      startingAt('in_first', NOV), startingAt('in_same', NOV),
     ], /cannot tell which is first/],
     ['the first paid invoice has no Balance Tx Amount', [
       startingAt('in_first', NOV, { ...uncharged, Price: 8, 'Stripe Fee': 1 }), startingAt('in_renewal', DEC),
@@ -377,7 +374,11 @@ describe('settlePlusAffiliatePayouts', () => {
   it('reports an incomplete first invoice instead of paying the renewal', async () => {
     addSubscription('sub_1', '@payouta', [
       monthly(7.5, { 'Invoice ID': 'in_first', Price: 8, 'Balance Tx Amount': undefined }),
-      monthly(5, { 'Period Start Date': '2026-11-08T00:00:00.000Z', 'Period End Date': '2026-12-08T00:00:00.000Z' }),
+      monthly(5, {
+        Date: '2026-11-08T00:00:00.000Z',
+        'Period Start Date': '2026-11-08T00:00:00.000Z',
+        'Period End Date': '2026-12-08T00:00:00.000Z',
+      }),
     ]);
 
     const result = await run();
@@ -472,7 +473,6 @@ describe('settlePlusAffiliatePayouts', () => {
       const result = await run();
       expect(result).toMatchObject({ paidCents: 750, needsFix: [] });
       expect(result.rows[0].invoiceId).toBe('in_month');
-      expect(mockInvoiceRetrieve.mock.calls).toEqual([['in_month']]);
     });
 
     it.each([
@@ -495,7 +495,7 @@ describe('settlePlusAffiliatePayouts', () => {
     it.each([
       ['Stripe cannot be read', monthly(7.5), () => {
         mockInvoiceRetrieve.mockRejectedValue(new Error('no permission'));
-      }, /could not read invoice in_month.*no permission/],
+      }, /could not read.*no permission/],
       ['the lines are unclear', monthly(7.5), () => {
         stripeInvoices.in_month = invoiceOf([invoiceLine(800, FREE_START, SWITCH)]);
       }, /cannot tell from Stripe/],
