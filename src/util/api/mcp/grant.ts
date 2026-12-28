@@ -5,42 +5,19 @@ import {
 import { ValidationError } from '../../ValidationError';
 import { MCP_RESOURCE_URL } from '../../../../config/config';
 import type { McpScope } from './scopes';
+import type { OAuthCodeData, OAuthGrantData } from '../../../types/firestore';
+
+export type { OAuthCodeData, OAuthGrantData };
 
 const CODE_TTL_MS = 60 * 1000;
 const ACCESS_TOKEN_TTL_S = 3600;
 const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const LAST_USED_WRITE_INTERVAL_MS = 60 * 1000;
+const PREVIOUS_REFRESH_TOKEN_LIMIT = 5;
 // Restricted so untrusted input can never reach doc() as another Firestore path.
 const GRANT_ID_PATTERN = '[0-9a-f-]{36}';
 const GRANT_ID_REGEX = new RegExp(`^${GRANT_ID_PATTERN}$`);
 const TOKEN_REGEX = new RegExp(`^(${GRANT_ID_PATTERN})\\.[A-Za-z0-9_-]+$`);
-
-export interface OAuthCodeData {
-  wallet: string;
-  clientId: string;
-  clientName: string;
-  redirectUri: string;
-  scopes: McpScope[];
-  codeChallenge: string;
-  resource: string;
-  expiresAt: number;
-  grantId: string | null;
-}
-
-export interface OAuthGrantData {
-  wallet: string;
-  clientId: string;
-  clientName: string;
-  scopes: McpScope[];
-  resource: string;
-  accessTokenHash: string;
-  accessTokenExpiresAt: number;
-  refreshTokenHash: string;
-  refreshTokenExpiresAt: number;
-  createdAt: number;
-  lastUsedAt: number | null;
-  revokedAt: number | null;
-}
 
 export interface McpGrantContext {
   grantId: string;
@@ -140,7 +117,9 @@ export async function exchangeAuthorizationCode(input: {
     if (!data) return null;
     if (data.grantId) {
       // Returned rather than thrown, since throwing would abort the revocation.
-      t.update(oauthGrantCollection.doc(data.grantId), { revokedAt: Date.now() });
+      const usedGrantRef = oauthGrantCollection.doc(data.grantId);
+      const grant = (await t.get(usedGrantRef)).data();
+      if (grant && !grant.revokedAt) t.update(usedGrantRef, { revokedAt: Date.now() });
       return null;
     }
     if (
@@ -162,6 +141,7 @@ export async function exchangeAuthorizationCode(input: {
       scopes: data.scopes,
       resource: data.resource,
       ...tokens.stored,
+      previousRefreshTokenHashes: [],
       createdAt: Date.now(),
       lastUsedAt: null,
       revokedAt: null,
@@ -183,15 +163,23 @@ export async function refreshGrant(input: {
   const response = await db.runTransaction(async (t) => {
     const data = (await t.get(grantRef)).data();
     if (!data || data.revokedAt || data.clientId !== input.clientId) return null;
-    // Any other secret under this grant id is treated as reuse of a rotated token.
-    if (!safeEqual(sha256(input.refreshToken), data.refreshTokenHash)) {
-      t.update(grantRef, { revokedAt: Date.now() });
+    const hash = sha256(input.refreshToken);
+    const { previousRefreshTokenHashes: previousHashes } = data;
+    if (!safeEqual(hash, data.refreshTokenHash)) {
+      // Only a rotated token proves leakage, a made-up secret must not revoke the grant.
+      if (previousHashes.some((previous) => safeEqual(hash, previous))) {
+        t.update(grantRef, { revokedAt: Date.now() });
+      }
       return null;
     }
     if (Date.now() >= data.refreshTokenExpiresAt) return null;
     await assertMcpEnabled(data.wallet);
     const tokens = issueTokens(grantId, data.scopes);
-    t.update(grantRef, tokens.stored);
+    t.update(grantRef, {
+      ...tokens.stored,
+      previousRefreshTokenHashes: [data.refreshTokenHash, ...previousHashes]
+        .slice(0, PREVIOUS_REFRESH_TOKEN_LIMIT),
+    });
     return tokens.response;
   });
   if (!response) throw new ValidationError('INVALID_GRANT', 400);
@@ -214,7 +202,8 @@ export async function verifyAccessToken(token: string): Promise<McpGrantContext 
     return null;
   }
   if (!data.lastUsedAt || now - data.lastUsedAt >= LAST_USED_WRITE_INTERVAL_MS) {
-    await grantRef.update({ lastUsedAt: now });
+    // Usage bookkeeping only, so a failed write must not reject a valid token.
+    await grantRef.update({ lastUsedAt: now }).catch(() => {});
   }
   const { wallet, clientId, scopes } = data;
   return {
@@ -245,7 +234,7 @@ export async function listGrants(wallet: string): Promise<Array<{
   const snapshot = await oauthGrantCollection.where('wallet', '==', wallet).get();
   return snapshot.docs
     .map((doc) => ({ id: doc.id, ...doc.data() }))
-    .filter((grant) => !grant.revokedAt)
+    .filter((grant) => !grant.revokedAt && Date.now() < grant.refreshTokenExpiresAt)
     .map(({
       id, clientId, clientName, scopes, createdAt, lastUsedAt,
     }) => ({
@@ -255,8 +244,9 @@ export async function listGrants(wallet: string): Promise<Array<{
 
 export async function revokeGrant(wallet: string, grantId: string): Promise<void> {
   const grantRef = GRANT_ID_REGEX.test(grantId) ? oauthGrantCollection.doc(grantId) : null;
-  if (!grantRef || (await grantRef.get()).data()?.wallet !== wallet) {
+  const data = grantRef && (await grantRef.get()).data();
+  if (!grantRef || data?.wallet !== wallet) {
     throw new ValidationError('GRANT_NOT_FOUND', 404);
   }
-  await grantRef.update({ revokedAt: Date.now() });
+  if (!data.revokedAt) await grantRef.update({ revokedAt: Date.now() });
 }

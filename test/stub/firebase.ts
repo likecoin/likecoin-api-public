@@ -15,8 +15,9 @@ import type { TxData, ArweaveTxData } from '../../src/types/transaction';
 import type {
   ConfigData,
   OAuthClientInfo,
+  OAuthCodeData,
+  OAuthGrantData,
 } from '../../src/types/firestore';
-import type { OAuthCodeData, OAuthGrantData } from '../../src/util/api/mcp/grant';
 
 // Stub a Firestore Timestamp-like object whose closure remembers the captured Date,
 // so toDate() and toMillis() are consistent across re-reads.

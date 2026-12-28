@@ -3,6 +3,7 @@
 
 import type { UserCivicLikerProperties } from './user';
 import type { NFTBookUserData } from './book';
+import type { McpScope } from '../util/api/mcp/scopes';
 
 export interface ConfigData {
   key: string;
@@ -30,4 +31,32 @@ export interface BookUserInfoResult {
   wallet: string;
   bookUserInfo: NFTBookUserData | null;
   likerUserInfo: UserCivicLikerProperties | null;
+}
+
+export interface OAuthCodeData {
+  wallet: string;
+  clientId: string;
+  clientName: string;
+  redirectUri: string;
+  scopes: McpScope[];
+  codeChallenge: string;
+  resource: string;
+  expiresAt: number;
+  grantId: string | null;
+}
+
+export interface OAuthGrantData {
+  wallet: string;
+  clientId: string;
+  clientName: string;
+  scopes: McpScope[];
+  resource: string;
+  accessTokenHash: string;
+  accessTokenExpiresAt: number;
+  refreshTokenHash: string;
+  refreshTokenExpiresAt: number;
+  previousRefreshTokenHashes: string[];
+  createdAt: number;
+  lastUsedAt: number | null;
+  revokedAt: number | null;
 }

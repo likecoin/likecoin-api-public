@@ -356,6 +356,7 @@ export interface NFTBookUserData {
    *  `calculateItemPrices`. Lives at the user-doc root because channel
    *  commission flows from `from` regardless of `affiliateConfig.active`. */
   isPlusDiscountAllowed?: boolean;
+  isMcpEnabled?: boolean;
   [key: string]: any;
 }
 

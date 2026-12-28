@@ -3,13 +3,14 @@ import {
   describe, it, expect, vi, beforeEach, afterEach,
 } from 'vitest';
 import { MCP_RESOURCE_URL as RESOURCE } from '../../config/config';
-import { likeNFTBookUserCollection } from '../../src/util/firebase';
+import { likeNFTBookUserCollection, oauthGrantCollection } from '../../src/util/firebase';
 import { parseScope, type McpScope } from '../../src/util/api/mcp/scopes';
 import {
   createAuthorizationCode,
   exchangeAuthorizationCode,
   refreshGrant,
   verifyAccessToken,
+  revokeToken,
   listGrants,
   revokeGrant,
 } from '../../src/util/api/mcp/grant';
@@ -103,6 +104,89 @@ describe('MCP OAuth grant', () => {
     await expect(refreshGrant({ refreshToken: first.refresh_token, clientId: base.clientId }))
       .rejects.toThrow('INVALID_GRANT');
     expect(await verifyAccessToken(second.access_token)).toBeNull();
+  });
+
+  const refresh = (refreshToken: string) => refreshGrant({
+    refreshToken, clientId: base.clientId,
+  });
+
+  it('較早前輪換掉的 refresh token 重用同樣撤銷授權', async () => {
+    const first = await exchange(await createAuthorizationCode(base));
+    const second = await refresh(first.refresh_token);
+    const third = await refresh(second.refresh_token);
+    await expect(refresh(first.refresh_token)).rejects.toThrow('INVALID_GRANT');
+    expect(await verifyAccessToken(third.access_token)).toBeNull();
+  });
+
+  it('從未發出過的 refresh secret 只拒絕，不撤銷授權', async () => {
+    const tokens = await exchange(await createAuthorizationCode(base));
+    const [grantId] = tokens.refresh_token.split('.');
+    await expect(refresh(`${grantId}.garbage`)).rejects.toThrow('INVALID_GRANT');
+    await expect(refresh(tokens.access_token)).rejects.toThrow('INVALID_GRANT');
+    expect(await verifyAccessToken(tokens.access_token)).not.toBeNull();
+    await expect(refresh(tokens.refresh_token)).resolves.toHaveProperty('access_token');
+  });
+
+  it('授權後關閉 MCP 即不能 refresh', async () => {
+    const tokens = await exchange(await createAuthorizationCode(base));
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
+    await expect(refresh(tokens.refresh_token))
+      .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
+  });
+
+  it('access token 與 refresh token 都可以用來撤銷授權', async () => {
+    for (const key of ['access_token', 'refresh_token'] as const) {
+      // eslint-disable-next-line no-await-in-loop
+      const tokens = await exchange(await createAuthorizationCode(base));
+      // eslint-disable-next-line no-await-in-loop
+      await revokeToken(tokens[key]);
+      // eslint-disable-next-line no-await-in-loop
+      expect(await verifyAccessToken(tokens.access_token)).toBeNull();
+      // eslint-disable-next-line no-await-in-loop
+      await expect(refresh(tokens.refresh_token)).rejects.toThrow('INVALID_GRANT');
+    }
+  });
+
+  it('撤銷未知的 token 不丟錯，也不影響授權', async () => {
+    const tokens = await exchange(await createAuthorizationCode(base));
+    const [grantId] = tokens.access_token.split('.');
+    for (const t of ['', 'abc', `${grantId}.garbage`, `${crypto.randomUUID()}.garbage`]) {
+      // eslint-disable-next-line no-await-in-loop
+      await expect(revokeToken(t)).resolves.toBeUndefined();
+    }
+    expect(await verifyAccessToken(tokens.access_token)).not.toBeNull();
+  });
+
+  it('refresh token 過期的授權不再列出', async () => {
+    vi.useFakeTimers();
+    await exchange(await createAuthorizationCode(base));
+    vi.advanceTimersByTime(90 * 24 * 60 * 60 * 1000 + 1);
+    expect(await listGrants(WALLET_A)).toEqual([]);
+  });
+
+  it('寫入 lastUsedAt 失敗不影響驗證', async () => {
+    const tokens = await exchange(await createAuthorizationCode(base));
+    const [grantId] = tokens.access_token.split('.');
+    const ref = oauthGrantCollection.doc(grantId);
+    const update = vi.fn().mockRejectedValue(new Error('UNAVAILABLE'));
+    const spy = vi.spyOn(oauthGrantCollection, 'doc').mockReturnValueOnce({ ...ref, update } as any);
+    expect(await verifyAccessToken(tokens.access_token)).toMatchObject({ wallet: WALLET_A });
+    expect(update).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('再次撤銷不覆寫原有的 revokedAt', async () => {
+    vi.useFakeTimers();
+    const code = await createAuthorizationCode(base);
+    const tokens = await exchange(code);
+    const [grantId] = tokens.access_token.split('.');
+    const revokedAt = async () => (await oauthGrantCollection.doc(grantId).get()).data()?.revokedAt;
+    await revokeGrant(WALLET_A, grantId);
+    const first = await revokedAt();
+    vi.advanceTimersByTime(1000);
+    await revokeGrant(WALLET_A, grantId);
+    await expect(exchange(code)).rejects.toThrow('INVALID_GRANT');
+    expect(await revokedAt()).toBe(first);
   });
 
   it('access token 3600 秒後失效', async () => {

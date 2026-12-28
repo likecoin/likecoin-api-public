@@ -30,8 +30,9 @@ import type { TxData, ArweaveTxData } from '../types/transaction';
 import type {
   ConfigData,
   OAuthClientInfo,
+  OAuthCodeData,
+  OAuthGrantData,
 } from '../types/firestore';
-import type { OAuthCodeData, OAuthGrantData } from './api/mcp/grant';
 
 let database: admin.firestore.Firestore | undefined;
 if (!process.env.CI) {
