@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { Transaction } from 'firebase-admin/firestore';
 import {
   db, likeNFTBookUserCollection, oauthCodeCollection, oauthGrantCollection, Timestamp,
 } from '../../firebase';
@@ -88,13 +89,15 @@ function issueTokens(grantId: string, scopes: McpScope[], familyKey: string) {
   return { stored, response };
 }
 
-export async function isMcpEnabledForWallet(wallet: string): Promise<boolean> {
-  const doc = await likeNFTBookUserCollection.doc(wallet).get();
+// Pass the transaction when inside one, so that a concurrent disable makes it retry.
+export async function isMcpEnabledForWallet(wallet: string, t?: Transaction): Promise<boolean> {
+  const ref = likeNFTBookUserCollection.doc(wallet);
+  const doc = await (t ? t.get(ref) : ref.get());
   return doc.data()?.isMcpEnabled === true;
 }
 
-async function assertMcpEnabled(wallet: string): Promise<void> {
-  if (!await isMcpEnabledForWallet(wallet)) {
+async function assertMcpEnabled(wallet: string, t?: Transaction): Promise<void> {
+  if (!await isMcpEnabledForWallet(wallet, t)) {
     throw new ValidationError('MCP_NOT_ENABLED', 403);
   }
 }
@@ -147,7 +150,7 @@ export async function exchangeAuthorizationCode(input: {
       return null;
     }
 
-    await assertMcpEnabled(data.wallet);
+    await assertMcpEnabled(data.wallet, t);
     const grantId = crypto.randomUUID();
     const refreshFamilyKey = randomSecret();
     const tokens = issueTokens(grantId, data.scopes, refreshFamilyKey);
@@ -189,7 +192,7 @@ export async function refreshGrant(input: {
       return null;
     }
     if (Date.now() >= data.refreshTokenExpiresAt) return null;
-    await assertMcpEnabled(data.wallet);
+    await assertMcpEnabled(data.wallet, t);
     const tokens = issueTokens(grantId, data.scopes, data.refreshFamilyKey);
     t.update(grantRef, tokens.stored);
     return tokens.response;

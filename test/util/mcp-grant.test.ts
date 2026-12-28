@@ -4,7 +4,7 @@ import {
 } from 'vitest';
 import { MCP_RESOURCE_URL as RESOURCE } from '../../config/config';
 import {
-  likeNFTBookUserCollection, oauthCodeCollection, oauthGrantCollection,
+  db, likeNFTBookUserCollection, oauthCodeCollection, oauthGrantCollection,
 } from '../../src/util/firebase';
 import { parseScope, type McpScope } from '../../src/util/api/mcp/scopes';
 import {
@@ -153,6 +153,27 @@ describe('MCP OAuth grant', () => {
     await expect(exchange(code))
       .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
     expect((await oauthGrantCollection.get()).size).toBe(0);
+  });
+
+  it('兌換與 refresh 在 transaction 內讀取 MCP 開關，並行停用會令 transaction 重試', async () => {
+    const reads: unknown[] = [];
+    const { runTransaction } = db;
+    const spy = vi.spyOn(db, 'runTransaction').mockImplementation((update: any) => (
+      runTransaction((t: any) => update({
+        ...t,
+        get: async (ref: any) => {
+          const snapshot = await t.get(ref);
+          reads.push(snapshot.data());
+          return snapshot;
+        },
+      }))
+    ));
+    const tokens = await exchange(await createAuthorizationCode(base));
+    expect(reads).toContainEqual(expect.objectContaining({ isMcpEnabled: true }));
+    reads.length = 0;
+    await refresh(tokens.refresh_token);
+    expect(reads).toContainEqual(expect.objectContaining({ isMcpEnabled: true }));
+    spy.mockRestore();
   });
 
   it('授權碼與授權紀錄帶有供 TTL 使用的 expireAt', async () => {
