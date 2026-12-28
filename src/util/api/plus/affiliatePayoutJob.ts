@@ -167,21 +167,23 @@ async function resolveDestination(channel: string): Promise<Destination> {
   };
 }
 
+const toUnplannedRow = (subscription: AirtableAffiliateSubscription): AffiliatePayoutRow => ({
+  airtableRecordId: subscription.recordId,
+  subscriptionId: subscription.subscriptionId,
+  channel: subscription.channel,
+  subscribedAt: subscription.subscribedAt,
+  status: subscription.status,
+  note: '',
+  outcome: 'blocked',
+});
+
 async function planRow(
   subscription: AirtableAffiliateSubscription,
   paymentsById: Map<string, AirtableSubscriptionPayment>,
   getDestination: (channel: string) => Promise<Destination>,
 ): Promise<AffiliatePayoutRow> {
-  const { recordId, channel, paymentRecordIds } = subscription;
-  const row: AffiliatePayoutRow = {
-    airtableRecordId: recordId,
-    subscriptionId: subscription.subscriptionId,
-    channel,
-    subscribedAt: subscription.subscribedAt,
-    status: subscription.status,
-    note: '',
-    outcome: 'blocked',
-  };
+  const { channel, paymentRecordIds } = subscription;
+  const row = toUnplannedRow(subscription);
   if (!row.subscriptionId) return { ...row, note: 'missing Subscription ID' };
 
   const payments = paymentRecordIds.flatMap((id) => paymentsById.get(id) || []);
@@ -431,9 +433,13 @@ async function planPayouts(): Promise<{
   const rows: AffiliatePayoutRow[] = [];
   for (const subscription of candidates) {
     const { subscriptionId } = subscription;
-    const row = await planRow(subscription, paymentsById, getDestination);
     const claim = claimBySubscription.get(subscriptionId);
-    if (transferIdBySubscription.has(subscriptionId)) {
+    const isPaid = transferIdBySubscription.has(subscriptionId);
+    // Paid or claimed ones are never priced again, whatever the rules say now.
+    const row = isPaid || claim?.status === 'processing'
+      ? toUnplannedRow(subscription)
+      : await planRow(subscription, paymentsById, getDestination);
+    if (isPaid) {
       row.outcome = 'settled';
       row.transferId = transferIdBySubscription.get(subscriptionId);
       row.note = 'already has a payout record';
