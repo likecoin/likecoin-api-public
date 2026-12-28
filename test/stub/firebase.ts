@@ -16,6 +16,7 @@ import type {
   ConfigData,
   OAuthClientInfo,
 } from '../../src/types/firestore';
+import type { OAuthCodeData, OAuthGrantData } from '../../src/util/api/mcp/grant';
 
 // Stub a Firestore Timestamp-like object whose closure remembers the captured Date,
 // so toDate() and toMillis() are consistent across re-reads.
@@ -75,6 +76,8 @@ const likeNftBookData: StubData[] = [];
 const likeNftBookUserData: StubData[] = [];
 const configData: StubData[] = [];
 const likerIdHandleData: StubData[] = [];
+const oauthGrantData: StubData[] = [];
+const oauthCodeData: StubData[] = [];
 
 // Load test data
 try {
@@ -102,6 +105,8 @@ export function resetTestData() {
   likeNftBookUserData.length = 0;
   configData.length = 0;
   likerIdHandleData.length = 0;
+  oauthGrantData.length = 0;
+  oauthCodeData.length = 0;
 }
 
 function docData(obj: StubData): any {
@@ -407,6 +412,10 @@ export const likePlusGiftCartCollection = createCollection([]) as
   CollectionReference<PlusGiftCartData>;
 export const likerIdHandleCollection = createCollection(likerIdHandleData) as
   CollectionReference<LikerIdHandleData>;
+export const oauthGrantCollection = createCollection(oauthGrantData) as
+  CollectionReference<OAuthGrantData>;
+export const oauthCodeCollection = createCollection(oauthCodeData) as
+  CollectionReference<OAuthCodeData>;
 
 function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise<any> {
   return updateFunc({

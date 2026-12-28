@@ -13,6 +13,8 @@ import {
   FIRESTORE_LIKER_PLUS_GIFT_CART_ROOT,
   FIRESTORE_ISCN_ARWEAVE_TX_ROOT,
   FIRESTORE_LIKER_ID_HANDLE_ROOT,
+  FIRESTORE_OAUTH_GRANT_ROOT,
+  FIRESTORE_OAUTH_CODE_ROOT,
 } from '../../config/config';
 import serviceAccount from '../../config/serviceAccountKey.json';
 import type { UserData, LikerIdHandleData } from '../types/user';
@@ -29,6 +31,7 @@ import type {
   ConfigData,
   OAuthClientInfo,
 } from '../types/firestore';
+import type { OAuthCodeData, OAuthGrantData } from './api/mcp/grant';
 
 let database: admin.firestore.Firestore | undefined;
 if (!process.env.CI) {
@@ -101,6 +104,15 @@ export const iscnArweaveTxCollection = getCollection<ArweaveTxData>(
 export const likerIdHandleCollection = getCollection<LikerIdHandleData>(
   FIRESTORE_LIKER_ID_HANDLE_ROOT
     || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}Handle` : undefined),
+);
+// Same derived fallback as likerIdHandleCollection, so a deployed config.js can't break import.
+export const oauthGrantCollection = getCollection<OAuthGrantData>(
+  FIRESTORE_OAUTH_GRANT_ROOT
+    || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}OAuthGrant` : undefined),
+);
+export const oauthCodeCollection = getCollection<OAuthCodeData>(
+  FIRESTORE_OAUTH_CODE_ROOT
+    || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}OAuthCode` : undefined),
 );
 
 function getBucket(): ReturnType<admin.storage.Storage['bucket']> {

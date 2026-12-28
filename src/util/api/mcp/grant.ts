@@ -1,0 +1,262 @@
+import crypto from 'crypto';
+import {
+  db, likeNFTBookUserCollection, oauthCodeCollection, oauthGrantCollection,
+} from '../../firebase';
+import { ValidationError } from '../../ValidationError';
+import { MCP_RESOURCE_URL } from '../../../../config/config';
+import type { McpScope } from './scopes';
+
+const CODE_TTL_MS = 60 * 1000;
+const ACCESS_TOKEN_TTL_S = 3600;
+const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const LAST_USED_WRITE_INTERVAL_MS = 60 * 1000;
+// Restricted so untrusted input can never reach doc() as another Firestore path.
+const GRANT_ID_PATTERN = '[0-9a-f-]{36}';
+const GRANT_ID_REGEX = new RegExp(`^${GRANT_ID_PATTERN}$`);
+const TOKEN_REGEX = new RegExp(`^(${GRANT_ID_PATTERN})\\.[A-Za-z0-9_-]+$`);
+
+export interface OAuthCodeData {
+  wallet: string;
+  clientId: string;
+  clientName: string;
+  redirectUri: string;
+  scopes: McpScope[];
+  codeChallenge: string;
+  resource: string;
+  expiresAt: number;
+  grantId: string | null;
+}
+
+export interface OAuthGrantData {
+  wallet: string;
+  clientId: string;
+  clientName: string;
+  scopes: McpScope[];
+  resource: string;
+  accessTokenHash: string;
+  accessTokenExpiresAt: number;
+  refreshTokenHash: string;
+  refreshTokenExpiresAt: number;
+  createdAt: number;
+  lastUsedAt: number | null;
+  revokedAt: number | null;
+}
+
+export interface McpGrantContext {
+  grantId: string;
+  wallet: string;
+  clientId: string;
+  scopes: McpScope[];
+}
+
+/* eslint-disable camelcase -- OAuth token response field names */
+export interface TokenResponse {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  refresh_token: string;
+  scope: string;
+}
+/* eslint-enable camelcase */
+
+function randomSecret(): string {
+  return crypto.randomBytes(32).toString('base64url');
+}
+
+function sha256(value: string, encoding: 'hex' | 'base64url' = 'hex'): string {
+  return crypto.createHash('sha256').update(value).digest(encoding);
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const bufferA = Buffer.from(a);
+  const bufferB = Buffer.from(b);
+  return bufferA.length === bufferB.length && crypto.timingSafeEqual(bufferA, bufferB);
+}
+
+function parseGrantId(token: string): string | null {
+  return TOKEN_REGEX.exec(token)?.[1] ?? null;
+}
+
+function issueTokens(grantId: string, scopes: McpScope[]) {
+  const accessToken = `${grantId}.${randomSecret()}`;
+  const refreshToken = `${grantId}.${randomSecret()}`;
+  const now = Date.now();
+  const stored = {
+    accessTokenHash: sha256(accessToken),
+    accessTokenExpiresAt: now + ACCESS_TOKEN_TTL_S * 1000,
+    refreshTokenHash: sha256(refreshToken),
+    refreshTokenExpiresAt: now + REFRESH_TOKEN_TTL_MS,
+  };
+  const response: TokenResponse = {
+    access_token: accessToken,
+    token_type: 'Bearer',
+    expires_in: ACCESS_TOKEN_TTL_S,
+    refresh_token: refreshToken,
+    scope: scopes.join(' '),
+  };
+  return { stored, response };
+}
+
+export async function isMcpEnabledForWallet(wallet: string): Promise<boolean> {
+  const doc = await likeNFTBookUserCollection.doc(wallet).get();
+  return doc.data()?.isMcpEnabled === true;
+}
+
+async function assertMcpEnabled(wallet: string): Promise<void> {
+  if (!await isMcpEnabledForWallet(wallet)) {
+    throw new ValidationError('MCP_NOT_ENABLED', 403);
+  }
+}
+
+export async function createAuthorizationCode(input: {
+  wallet: string;
+  clientId: string;
+  clientName: string;
+  redirectUri: string;
+  scopes: McpScope[];
+  codeChallenge: string;
+  resource: string;
+}): Promise<string> {
+  await assertMcpEnabled(input.wallet);
+  const code = randomSecret();
+  await oauthCodeCollection.doc(sha256(code)).create({
+    ...input,
+    expiresAt: Date.now() + CODE_TTL_MS,
+    grantId: null,
+  });
+  return code;
+}
+
+export async function exchangeAuthorizationCode(input: {
+  code: string;
+  clientId: string;
+  redirectUri: string;
+  codeVerifier: string;
+  resource: string;
+}): Promise<TokenResponse> {
+  const codeRef = oauthCodeCollection.doc(sha256(input.code));
+  const response = await db.runTransaction(async (t) => {
+    const data = (await t.get(codeRef)).data();
+    if (!data) return null;
+    if (data.grantId) {
+      // Returned rather than thrown, since throwing would abort the revocation.
+      t.update(oauthGrantCollection.doc(data.grantId), { revokedAt: Date.now() });
+      return null;
+    }
+    if (
+      Date.now() >= data.expiresAt
+      || data.clientId !== input.clientId
+      || data.redirectUri !== input.redirectUri
+      || data.resource !== input.resource
+      || !safeEqual(sha256(input.codeVerifier, 'base64url'), data.codeChallenge)
+    ) {
+      return null;
+    }
+
+    const grantId = crypto.randomUUID();
+    const tokens = issueTokens(grantId, data.scopes);
+    t.create(oauthGrantCollection.doc(grantId), {
+      wallet: data.wallet,
+      clientId: data.clientId,
+      clientName: data.clientName,
+      scopes: data.scopes,
+      resource: data.resource,
+      ...tokens.stored,
+      createdAt: Date.now(),
+      lastUsedAt: null,
+      revokedAt: null,
+    });
+    t.update(codeRef, { grantId });
+    return tokens.response;
+  });
+  if (!response) throw new ValidationError('INVALID_GRANT', 400);
+  return response;
+}
+
+export async function refreshGrant(input: {
+  refreshToken: string;
+  clientId: string;
+}): Promise<TokenResponse> {
+  const grantId = parseGrantId(input.refreshToken);
+  if (!grantId) throw new ValidationError('INVALID_GRANT', 400);
+  const grantRef = oauthGrantCollection.doc(grantId);
+  const response = await db.runTransaction(async (t) => {
+    const data = (await t.get(grantRef)).data();
+    if (!data || data.revokedAt || data.clientId !== input.clientId) return null;
+    // Any other secret under this grant id is treated as reuse of a rotated token.
+    if (!safeEqual(sha256(input.refreshToken), data.refreshTokenHash)) {
+      t.update(grantRef, { revokedAt: Date.now() });
+      return null;
+    }
+    if (Date.now() >= data.refreshTokenExpiresAt) return null;
+    await assertMcpEnabled(data.wallet);
+    const tokens = issueTokens(grantId, data.scopes);
+    t.update(grantRef, tokens.stored);
+    return tokens.response;
+  });
+  if (!response) throw new ValidationError('INVALID_GRANT', 400);
+  return response;
+}
+
+export async function verifyAccessToken(token: string): Promise<McpGrantContext | null> {
+  const grantId = parseGrantId(token);
+  if (!grantId) return null;
+  const grantRef = oauthGrantCollection.doc(grantId);
+  const data = (await grantRef.get()).data();
+  const now = Date.now();
+  if (
+    !data
+    || data.revokedAt
+    || data.resource !== MCP_RESOURCE_URL
+    || now >= data.accessTokenExpiresAt
+    || !safeEqual(sha256(token), data.accessTokenHash)
+  ) {
+    return null;
+  }
+  if (!data.lastUsedAt || now - data.lastUsedAt >= LAST_USED_WRITE_INTERVAL_MS) {
+    await grantRef.update({ lastUsedAt: now });
+  }
+  const { wallet, clientId, scopes } = data;
+  return {
+    grantId, wallet, clientId, scopes,
+  };
+}
+
+export async function revokeToken(token: string): Promise<void> {
+  const grantId = parseGrantId(token);
+  if (!grantId) return;
+  const grantRef = oauthGrantCollection.doc(grantId);
+  const data = (await grantRef.get()).data();
+  if (!data || data.revokedAt) return;
+  const hash = sha256(token);
+  if (safeEqual(hash, data.accessTokenHash) || safeEqual(hash, data.refreshTokenHash)) {
+    await grantRef.update({ revokedAt: Date.now() });
+  }
+}
+
+export async function listGrants(wallet: string): Promise<Array<{
+  id: string;
+  clientId: string;
+  clientName: string;
+  scopes: McpScope[];
+  createdAt: number;
+  lastUsedAt: number | null;
+}>> {
+  const snapshot = await oauthGrantCollection.where('wallet', '==', wallet).get();
+  return snapshot.docs
+    .map((doc) => ({ id: doc.id, ...doc.data() }))
+    .filter((grant) => !grant.revokedAt)
+    .map(({
+      id, clientId, clientName, scopes, createdAt, lastUsedAt,
+    }) => ({
+      id, clientId, clientName, scopes, createdAt, lastUsedAt,
+    }));
+}
+
+export async function revokeGrant(wallet: string, grantId: string): Promise<void> {
+  const grantRef = GRANT_ID_REGEX.test(grantId) ? oauthGrantCollection.doc(grantId) : null;
+  if (!grantRef || (await grantRef.get()).data()?.wallet !== wallet) {
+    throw new ValidationError('GRANT_NOT_FOUND', 404);
+  }
+  await grantRef.update({ revokedAt: Date.now() });
+}
