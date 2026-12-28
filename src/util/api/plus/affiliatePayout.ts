@@ -128,6 +128,10 @@ function isUnpaidInvoice(payment: AirtableSubscriptionPayment): boolean {
     : payment.Price === 0;
 }
 
+const COMMISSION_FIELDS = [
+  'Is Trial', 'Period Interval', 'Balance Tx Amount', 'Stripe Fee', 'Net Profit',
+] as const;
+
 const needsFix = (note: string) => ({ note, needsFix: true as const });
 
 const toTime = (date?: string) => new Date(date || '').getTime();
@@ -214,19 +218,18 @@ export async function pickPayableInvoice(
     return needsFix(`invoice ${unlisted['Invoice ID']} is not a paid Stripe invoice of this subscription`);
   }
 
-  const paymentsByInvoiceId = new Map(payments.map((p) => [p['Invoice ID'], p]));
   const [first, second] = charged
     .map((invoice) => {
-      const payment = paymentsByInvoiceId.get(invoice.id);
+      const records = payments.filter((p) => p['Invoice ID'] === invoice.id);
       return {
         id: invoice.id,
         created: invoice.created,
-        payment,
-        coverage: getInvoiceCoverage(invoice, payment?.['Period Interval']),
+        records,
+        coverage: getInvoiceCoverage(invoice, records[0]?.['Period Interval']),
       };
     })
-    .filter(({ payment, coverage }) => (
-      coverage !== 'partial' && !(payment && isUnpaidInvoice(payment))
+    .filter(({ records, coverage }) => (
+      coverage !== 'partial' && !(records.length && records.every(isUnpaidInvoice))
     ))
     .sort((a, b) => a.created - b.created);
   if (!first) {
@@ -235,16 +238,20 @@ export async function pickPayableInvoice(
   if (second?.created === first.created) {
     return needsFix(`invoices ${first.id} and ${second.id} were created together - cannot tell which is first`);
   }
-  if (!first.payment) {
+  const [payment, ...duplicates] = first.records;
+  if (!payment) {
     return needsFix(`first paid invoice ${first.id} has no linked Subscription Payments record`);
   }
-  if (first.coverage === 'unknown') {
-    return needsFix(`cannot tell from Stripe whether invoice ${first.id} covers a full ${first.payment['Period Interval'] || 'period'}`);
+  if (duplicates.some((p) => COMMISSION_FIELDS.some((field) => p[field] !== payment[field]))) {
+    return needsFix(`Subscription Payments records of first paid invoice ${first.id} disagree on its amounts`);
   }
-  if (!hasReliableNetProfit(first.payment)) {
+  if (first.coverage === 'unknown') {
+    return needsFix(`cannot tell from Stripe whether invoice ${first.id} covers a full ${payment['Period Interval'] || 'period'}`);
+  }
+  if (!hasReliableNetProfit(payment)) {
     return needsFix(`first paid invoice ${first.id} has a missing or inconsistent Balance Tx Amount, Stripe Fee or Net Profit`);
   }
-  return { payment: first.payment };
+  return { payment };
 }
 
 export function priceInvoice(

@@ -257,6 +257,12 @@ describe('invoice rules', () => {
   });
 
   it.each([
+    ['records of one invoice disagree on its net', [
+      startingAt('in_first', NOV), { ...monthly(12.4), 'Invoice ID': 'in_first' },
+    ], /in_first disagree/],
+    ['records of one invoice disagree on whether it was a trial', [
+      startingAt('in_first', NOV, { 'Is Trial': true }), startingAt('in_first', NOV), startingAt('in_renewal', DEC),
+    ], /in_first disagree/],
     ['two invoices were created together', [
       startingAt('in_first', NOV), startingAt('in_same', NOV),
     ], /cannot tell which is first/],
