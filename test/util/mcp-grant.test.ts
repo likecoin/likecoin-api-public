@@ -3,7 +3,9 @@ import {
   describe, it, expect, vi, beforeEach, afterEach,
 } from 'vitest';
 import { MCP_RESOURCE_URL as RESOURCE } from '../../config/config';
-import { likeNFTBookUserCollection, oauthGrantCollection } from '../../src/util/firebase';
+import {
+  likeNFTBookUserCollection, oauthCodeCollection, oauthGrantCollection,
+} from '../../src/util/firebase';
 import { parseScope, type McpScope } from '../../src/util/api/mcp/scopes';
 import {
   createAuthorizationCode,
@@ -110,19 +112,30 @@ describe('MCP OAuth grant', () => {
     refreshToken, clientId: base.clientId,
   });
 
-  it('較早前輪換掉的 refresh token 重用同樣撤銷授權', async () => {
+  it('輪換超過 5 次之前的 refresh token 重用同樣撤銷授權', async () => {
     const first = await exchange(await createAuthorizationCode(base));
-    const second = await refresh(first.refresh_token);
-    const third = await refresh(second.refresh_token);
+    let latest = first;
+    for (let i = 0; i < 7; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      latest = await refresh(latest.refresh_token);
+    }
     await expect(refresh(first.refresh_token)).rejects.toThrow('INVALID_GRANT');
-    expect(await verifyAccessToken(third.access_token)).toBeNull();
+    expect(await verifyAccessToken(latest.access_token)).toBeNull();
   });
 
   it('從未發出過的 refresh secret 只拒絕，不撤銷授權', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     const [grantId] = tokens.refresh_token.split('.');
-    await expect(refresh(`${grantId}.garbage`)).rejects.toThrow('INVALID_GRANT');
-    await expect(refresh(tokens.access_token)).rejects.toThrow('INVALID_GRANT');
+    const [, secret] = tokens.refresh_token.split('.');
+    for (const forged of [
+      `${grantId}.garbage`,
+      `${grantId}.random.wronghmac`,
+      `${grantId}.${secret}.wronghmac`,
+      tokens.access_token,
+    ]) {
+      // eslint-disable-next-line no-await-in-loop
+      await expect(refresh(forged)).rejects.toThrow('INVALID_GRANT');
+    }
     expect(await verifyAccessToken(tokens.access_token)).not.toBeNull();
     await expect(refresh(tokens.refresh_token)).resolves.toHaveProperty('access_token');
   });
@@ -132,6 +145,34 @@ describe('MCP OAuth grant', () => {
     await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
     await expect(refresh(tokens.refresh_token))
       .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
+  });
+
+  it('建立授權碼後關閉 MCP 即不能兌換，也不建立授權', async () => {
+    const code = await createAuthorizationCode(base);
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
+    await expect(exchange(code))
+      .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
+    expect((await oauthGrantCollection.get()).size).toBe(0);
+  });
+
+  it('授權碼與授權紀錄帶有供 TTL 使用的 expireAt', async () => {
+    vi.useFakeTimers();
+    const day = 24 * 60 * 60 * 1000;
+    const createdAt = Date.now();
+    const code = await createAuthorizationCode(base);
+    const [codeDoc] = (await oauthCodeCollection.get()).docs;
+    expect(codeDoc.data().expireAt.toMillis()).toBe(createdAt + day);
+
+    const tokens = await exchange(code);
+    const [grantId] = tokens.refresh_token.split('.');
+    const grantExpireAt = async () => (
+      await oauthGrantCollection.doc(grantId).get()
+    ).data()?.expireAt.toMillis();
+    expect(await grantExpireAt()).toBe(createdAt + 90 * day);
+
+    vi.advanceTimersByTime(day);
+    await refresh(tokens.refresh_token);
+    expect(await grantExpireAt()).toBe(createdAt + 91 * day);
   });
 
   it('access token 與 refresh token 都可以用來撤銷授權', async () => {

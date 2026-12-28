@@ -1,6 +1,7 @@
 // Firestore collection document types
 // These represent the raw data structures stored in Firestore collections
 
+import type { Timestamp } from 'firebase-admin/firestore';
 import type { UserCivicLikerProperties } from './user';
 import type { NFTBookUserData } from './book';
 import type { McpScope } from '../util/api/mcp/scopes';
@@ -42,6 +43,7 @@ export interface OAuthCodeData {
   codeChallenge: string;
   resource: string;
   expiresAt: number;
+  expireAt: Timestamp;
   grantId: string | null;
 }
 
@@ -55,7 +57,8 @@ export interface OAuthGrantData {
   accessTokenExpiresAt: number;
   refreshTokenHash: string;
   refreshTokenExpiresAt: number;
-  previousRefreshTokenHashes: string[];
+  refreshFamilyKey: string;
+  expireAt: Timestamp;
   createdAt: number;
   lastUsedAt: number | null;
   revokedAt: number | null;

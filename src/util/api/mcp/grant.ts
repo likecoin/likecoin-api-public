@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import {
-  db, likeNFTBookUserCollection, oauthCodeCollection, oauthGrantCollection,
+  db, likeNFTBookUserCollection, oauthCodeCollection, oauthGrantCollection, Timestamp,
 } from '../../firebase';
 import { ValidationError } from '../../ValidationError';
 import { MCP_RESOURCE_URL } from '../../../../config/config';
@@ -10,14 +10,19 @@ import type { OAuthCodeData, OAuthGrantData } from '../../../types/firestore';
 export type { OAuthCodeData, OAuthGrantData };
 
 const CODE_TTL_MS = 60 * 1000;
+// Kept well past the code's validity, so a replay can still be detected.
+const CODE_RETENTION_MS = 24 * 60 * 60 * 1000;
 const ACCESS_TOKEN_TTL_S = 3600;
 const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const LAST_USED_WRITE_INTERVAL_MS = 60 * 1000;
-const PREVIOUS_REFRESH_TOKEN_LIMIT = 5;
 // Restricted so untrusted input can never reach doc() as another Firestore path.
 const GRANT_ID_PATTERN = '[0-9a-f-]{36}';
 const GRANT_ID_REGEX = new RegExp(`^${GRANT_ID_PATTERN}$`);
-const TOKEN_REGEX = new RegExp(`^(${GRANT_ID_PATTERN})\\.[A-Za-z0-9_-]+$`);
+const SECRET_PATTERN = '[A-Za-z0-9_-]+';
+// Access tokens are `id.secret`, refresh tokens append the secret's HMAC.
+const TOKEN_REGEX = new RegExp(
+  `^(${GRANT_ID_PATTERN})\\.(${SECRET_PATTERN})(?:\\.(${SECRET_PATTERN}))?$`,
+);
 
 export interface McpGrantContext {
   grantId: string;
@@ -50,19 +55,28 @@ function safeEqual(a: string, b: string): boolean {
   return bufferA.length === bufferB.length && crypto.timingSafeEqual(bufferA, bufferB);
 }
 
-function parseGrantId(token: string): string | null {
-  return TOKEN_REGEX.exec(token)?.[1] ?? null;
+function parseToken(token: string) {
+  const match = TOKEN_REGEX.exec(token);
+  if (!match) return null;
+  const [, grantId, secret, mac] = match;
+  return { grantId, secret, mac };
 }
 
-function issueTokens(grantId: string, scopes: McpScope[]) {
+function signRefreshSecret(familyKey: string, secret: string): string {
+  return crypto.createHmac('sha256', familyKey).update(secret).digest('base64url');
+}
+
+function issueTokens(grantId: string, scopes: McpScope[], familyKey: string) {
   const accessToken = `${grantId}.${randomSecret()}`;
-  const refreshToken = `${grantId}.${randomSecret()}`;
+  const refreshSecret = randomSecret();
+  const refreshToken = `${grantId}.${refreshSecret}.${signRefreshSecret(familyKey, refreshSecret)}`;
   const now = Date.now();
   const stored = {
     accessTokenHash: sha256(accessToken),
     accessTokenExpiresAt: now + ACCESS_TOKEN_TTL_S * 1000,
     refreshTokenHash: sha256(refreshToken),
     refreshTokenExpiresAt: now + REFRESH_TOKEN_TTL_MS,
+    expireAt: Timestamp.fromMillis(now + REFRESH_TOKEN_TTL_MS),
   };
   const response: TokenResponse = {
     access_token: accessToken,
@@ -99,6 +113,7 @@ export async function createAuthorizationCode(input: {
   await oauthCodeCollection.doc(sha256(code)).create({
     ...input,
     expiresAt: Date.now() + CODE_TTL_MS,
+    expireAt: Timestamp.fromMillis(Date.now() + CODE_RETENTION_MS),
     grantId: null,
   });
   return code;
@@ -132,8 +147,10 @@ export async function exchangeAuthorizationCode(input: {
       return null;
     }
 
+    await assertMcpEnabled(data.wallet);
     const grantId = crypto.randomUUID();
-    const tokens = issueTokens(grantId, data.scopes);
+    const refreshFamilyKey = randomSecret();
+    const tokens = issueTokens(grantId, data.scopes, refreshFamilyKey);
     t.create(oauthGrantCollection.doc(grantId), {
       wallet: data.wallet,
       clientId: data.clientId,
@@ -141,7 +158,7 @@ export async function exchangeAuthorizationCode(input: {
       scopes: data.scopes,
       resource: data.resource,
       ...tokens.stored,
-      previousRefreshTokenHashes: [],
+      refreshFamilyKey,
       createdAt: Date.now(),
       lastUsedAt: null,
       revokedAt: null,
@@ -157,29 +174,24 @@ export async function refreshGrant(input: {
   refreshToken: string;
   clientId: string;
 }): Promise<TokenResponse> {
-  const grantId = parseGrantId(input.refreshToken);
-  if (!grantId) throw new ValidationError('INVALID_GRANT', 400);
+  const parsed = parseToken(input.refreshToken);
+  if (!parsed) throw new ValidationError('INVALID_GRANT', 400);
+  const { grantId, secret, mac } = parsed;
   const grantRef = oauthGrantCollection.doc(grantId);
   const response = await db.runTransaction(async (t) => {
     const data = (await t.get(grantRef)).data();
     if (!data || data.revokedAt || data.clientId !== input.clientId) return null;
-    const hash = sha256(input.refreshToken);
-    const { previousRefreshTokenHashes: previousHashes } = data;
-    if (!safeEqual(hash, data.refreshTokenHash)) {
-      // Only a rotated token proves leakage, a made-up secret must not revoke the grant.
-      if (previousHashes.some((previous) => safeEqual(hash, previous))) {
+    if (!safeEqual(sha256(input.refreshToken), data.refreshTokenHash)) {
+      // Only an issued token proves leakage, a made-up one must not revoke the grant.
+      if (mac && safeEqual(mac, signRefreshSecret(data.refreshFamilyKey, secret))) {
         t.update(grantRef, { revokedAt: Date.now() });
       }
       return null;
     }
     if (Date.now() >= data.refreshTokenExpiresAt) return null;
     await assertMcpEnabled(data.wallet);
-    const tokens = issueTokens(grantId, data.scopes);
-    t.update(grantRef, {
-      ...tokens.stored,
-      previousRefreshTokenHashes: [data.refreshTokenHash, ...previousHashes]
-        .slice(0, PREVIOUS_REFRESH_TOKEN_LIMIT),
-    });
+    const tokens = issueTokens(grantId, data.scopes, data.refreshFamilyKey);
+    t.update(grantRef, tokens.stored);
     return tokens.response;
   });
   if (!response) throw new ValidationError('INVALID_GRANT', 400);
@@ -187,7 +199,7 @@ export async function refreshGrant(input: {
 }
 
 export async function verifyAccessToken(token: string): Promise<McpGrantContext | null> {
-  const grantId = parseGrantId(token);
+  const grantId = parseToken(token)?.grantId;
   if (!grantId) return null;
   const grantRef = oauthGrantCollection.doc(grantId);
   const data = (await grantRef.get()).data();
@@ -212,7 +224,7 @@ export async function verifyAccessToken(token: string): Promise<McpGrantContext 
 }
 
 export async function revokeToken(token: string): Promise<void> {
-  const grantId = parseGrantId(token);
+  const grantId = parseToken(token)?.grantId;
   if (!grantId) return;
   const grantRef = oauthGrantCollection.doc(grantId);
   const data = (await grantRef.get()).data();
