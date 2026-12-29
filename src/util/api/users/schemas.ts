@@ -4,9 +4,8 @@ import { LIKER_PLUS_TIERS } from '../../../constant';
 import type { LikerPlusStore } from '../../../types/user';
 
 export const LIKER_PLUS_SUBSCRIPTION_STATUSES = ['active', 'past_due', 'canceled'] as const;
-// Billing system owning the record; 'shared' is a seat granted by a Civic-tier
-// giver (see plus/sharedMember.ts). LikerPlusProvider is derived from this.
-export const LIKER_PLUS_PROVIDERS = ['stripe', 'revenuecat', 'shared'] as const;
+// Billing system owning the record. LikerPlusProvider is derived from this.
+export const LIKER_PLUS_PROVIDERS = ['stripe', 'revenuecat'] as const;
 // Store owning a 'revenuecat' record. Only the two the app ships on; RevenueCat's
 // other stores (Amazon, promotional, web billing) map to undefined rather than
 // guessing, which the client reads as "unknown" and treats permissively.

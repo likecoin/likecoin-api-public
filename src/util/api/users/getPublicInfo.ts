@@ -118,11 +118,7 @@ export function formatUserCivicLikerProperies(
     // Surface which billing system owns the subscription so the client can
     // route "manage subscription" correctly (Stripe portal vs native store
     // sheet). Gifts carry Stripe's ids too (Stripe-managed).
-    // Shared-granted records carry no Stripe/RevenueCat objects; check first
-    // so they can never be misread as either billing system.
-    if (likerPlus.provider === 'shared') {
-      payload.likerPlusProvider = 'shared';
-    } else if (isStripeSubscription(likerPlus)) {
+    if (isStripeSubscription(likerPlus)) {
       payload.likerPlusProvider = 'stripe';
     } else if (likerPlus.provider === 'revenuecat') {
       payload.likerPlusProvider = 'revenuecat';

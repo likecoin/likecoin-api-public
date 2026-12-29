@@ -100,16 +100,6 @@ describe('isPlusReadingFunded', () => {
   ])('%s → %s', (_, likerPlus, expected) => {
     expect(isPlusReadingFunded(likerPlus)).toBe(expected);
   });
-
-  const seat = plus({ currentType: 'shared', dailyValue: 0, grantedBy: 'giver' });
-  it.each([
-    ['a paid Civic giver', plus({ currentType: 'paid', tier: 'civic', dailyValue: 0.27 }), true],
-    ['a 100%-off Civic giver', plus({ currentType: 'paid', tier: 'civic', dailyValue: 0 }), false],
-    ['a missing giver', undefined, false],
-    ['a giver that is itself a seat', seat, false],
-  ])('counts a shared-membership seat from %s → %s', (_, giver, expected) => {
-    expect(isPlusReadingFunded(seat, giver)).toBe(expected);
-  });
 });
 
 describe('getUsageDayId', () => {

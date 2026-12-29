@@ -58,12 +58,6 @@ describe('likerPlusStore (RevenueCat store → public store)', () => {
     );
     expect(stripe.likerPlusProvider).toBe('stripe');
     expect(stripe.likerPlusStore).toBeUndefined();
-
-    const shared = formatUserCivicLikerProperies(
-      makeUserDoc({ provider: 'shared', grantedBy: 'giver', store: 'PLAY_STORE' }),
-    );
-    expect(shared.likerPlusProvider).toBe('shared');
-    expect(shared.likerPlusStore).toBeUndefined();
   });
 
   it('surfaces the store in the read:plus scoped response', () => {

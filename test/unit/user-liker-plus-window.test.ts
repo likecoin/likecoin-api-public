@@ -38,7 +38,6 @@ describe('likerPlus trial flag', () => {
     ['trial', true],
     ['gift', true],
     ['paid', false],
-    ['shared', false],
   ])('reads currentType %s as isLikerPlusTrial %s', (currentType, expected) => {
     const payload = formatUserCivicLikerProperies(makeUserDoc({ currentType }));
     expect(payload.isLikerPlusTrial).toBe(expected);

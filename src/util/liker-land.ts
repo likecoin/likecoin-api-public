@@ -555,23 +555,6 @@ export const getPlusGiftPageClaimURL = ({
   return getBook3URL(`/gift/plus/claim?${qs}`, { language });
 };
 
-// Claim page for a shared-membership invite. Deliberately not locale-prefixed:
-// the client contract is exactly /shared/claim?giver=...&invite=...&token=....
-// `giver` is required — the claim endpoint addresses the invite doc under the
-// giver's user record, so a link without it cannot be claimed.
-export const getSharedMemberClaimURL = ({
-  giverLikerId,
-  inviteId,
-  token,
-}: {
-  giverLikerId: string;
-  inviteId: string;
-  token: string;
-}): string => {
-  const qs = new URLSearchParams({ giver: giverLikerId, invite: inviteId, token }).toString();
-  return `https://${BOOK3_HOSTNAME}/shared/claim?${qs}`;
-};
-
 // Points at the API, not a frontend page: clicking the link is the whole flow.
 // `lang` rides along because a GET from a mail client has no body to read it from.
 export const getEmailVerifyURL = ({

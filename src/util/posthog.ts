@@ -75,7 +75,7 @@ function resolveDistinctId({ evmWallet, likeWallet, posthogDistinctId }: {
 }
 
 // Person-only write for a lifecycle change that has no event to carry a $set,
-// e.g. a renewal that charged nothing or a shared seat being revoked.
+// e.g. a renewal that charged nothing.
 export function setPostHogPersonProperties({ properties, ...ids }: {
   evmWallet?: string;
   likeWallet?: string;

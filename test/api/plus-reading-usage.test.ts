@@ -299,15 +299,11 @@ describe('POST /plus/reading/usage', () => {
     ['a 100%-off coupon term', { currentType: 'paid', dailyValue: 0 }, 0x82, 19],
     ['a trial', { currentType: 'trial', dailyValue: 0 }, 0x83, 20],
     ['a VIP grant', { currentType: 'paid', isVIP: true }, 0x84, 21],
-    ['a seat from a 100%-off Civic giver', { currentType: 'shared', dailyValue: 0, grantedBy: 'free-giver' }, 0x85, 26],
   ])('reclassifies library reads by %s as non-library engagement', async (_label, likerPlus, addrByte, dayOfMonth) => {
     const classId = mockEVMAddress(addrByte as number);
     const reader = mockEVMAddress((addrByte as number) + 0x100);
     await seedBook(classId);
     if (likerPlus) await seedReader(reader, likerPlus as Record<string, unknown>);
-    await userCollection.doc('free-giver').set({
-      likerPlus: { currentType: 'paid', tier: 'civic', dailyValue: 0 },
-    } as any);
     const dayId = `2026-03-${dayOfMonth}`;
 
     const res = await post({
@@ -331,15 +327,11 @@ describe('POST /plus/reading/usage', () => {
 
   it.each([
     ['a claimed Plus gift', { currentType: 'gift', dailyValue: 0.27 }, 0x91, 22],
-    ['a seat from a paid Civic giver', { currentType: 'shared', dailyValue: 0, grantedBy: 'paid-giver' }, 0x92, 23],
   ])('counts library reads by %s', async (_label, likerPlus, addrByte, dayOfMonth) => {
     const classId = mockEVMAddress(addrByte as number);
     const reader = mockEVMAddress((addrByte as number) + 0x100);
     await seedBook(classId);
     await seedReader(reader, likerPlus);
-    await userCollection.doc('paid-giver').set({
-      likerPlus: { currentType: 'paid', tier: 'civic', dailyValue: 0.27 },
-    } as any);
     const dayId = `2026-03-${dayOfMonth}`;
 
     await post({
