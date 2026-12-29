@@ -58,20 +58,13 @@ export function calculatePlusDailyValue({
 
 /**
  * Whether a reader's library minutes count toward the revenue share: only when someone paid
- * for the current term. A shared seat counts when its giver's term is funded (the giver's charge
- * already funds the pool); VIP, trials and 100%-off terms (dailyValue 0) do not. Unknown readers
+ * for the current term. VIP, trials and 100%-off terms (dailyValue 0) do not. Unknown readers
  * never count.
  */
-export function isPlusReadingFunded(
-  likerPlus?: LikerPlusData | null,
-  giverLikerPlus?: LikerPlusData | null,
-): boolean {
+export function isPlusReadingFunded(likerPlus?: LikerPlusData | null): boolean {
   if (!likerPlus || likerPlus.isVIP) return false;
   // Store reviewer purchases on production are quarantined, as in the RevenueCat handlers.
   if (likerPlus.environment === 'SANDBOX' && !IS_TESTNET) return false;
-  if (likerPlus.currentType === 'shared') {
-    return giverLikerPlus?.currentType !== 'shared' && isPlusReadingFunded(giverLikerPlus);
-  }
   // Paid terms that began before dailyValue existed (2026-06) carry none until they renew.
   if (likerPlus.dailyValue === undefined) return likerPlus.currentType === 'paid';
   return likerPlus.dailyValue > 0;

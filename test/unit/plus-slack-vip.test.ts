@@ -23,7 +23,6 @@ function activeRecord(extra: Record<string, unknown>) {
 const ACTIVE_PLUS = [
   { provider: 'stripe', id: 'psvipstripe', likerPlus: activeRecord({ subscriptionId: 'sub_1', customerId: 'cus_1' }) },
   { provider: 'revenuecat', id: 'psviprc', likerPlus: activeRecord({ provider: 'revenuecat', store: 'APP_STORE' }) },
-  { provider: 'shared', id: 'psvipshared', likerPlus: activeRecord({ provider: 'shared', currentType: 'shared', grantedBy: 'giver' }) },
   { provider: 'stripe', id: 'psviptrial', likerPlus: activeRecord({ provider: 'stripe', currentType: 'trial', subscriptionId: 'sub_2' }) },
   { provider: 'vip', id: 'psvipvip', likerPlus: activeRecord({ isVIP: true, currentPeriodEnd: VIP_PLUS_PERIOD_END }) },
 ];

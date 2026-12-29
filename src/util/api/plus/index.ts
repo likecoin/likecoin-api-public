@@ -44,11 +44,6 @@ import {
   hasLivePlusAccess,
 } from '../users/getPublicInfo';
 import { resolveAttributionUserId } from '../users/handle';
-import {
-  extendSharedMemberAccess,
-  isSharedGrantedLikerPlus,
-  revokeSharedMemberAccess,
-} from './sharedMember';
 import { calculatePlusDailyValue, recordPlusSubscriptionAccrual } from './revenueShare';
 import { payPlusSubscriptionAirdrop } from './airdrop';
 import { getPlusAcquisitionSlackEvent, sendPlusSubscriptionSlackNotification } from '../../slack';
@@ -639,16 +634,6 @@ async function writePlusUserRecordAndAccrual({
       console.error(`Error recording Plus reading accrual for ${likerId}:`, err);
     }
   }
-
-  // Shared-membership seats follow the giver's Civic lifecycle: a Civic charge carries
-  // claimed members into the new period; a Civic→Plus downgrade invoice revokes
-  // them. Both helpers are best-effort and never fail the webhook.
-  if (isCurrentAppSubscription) return;
-  if (isCivic) {
-    await extendSharedMemberAccess(likerId, { currentPeriodStart, currentPeriodEnd });
-  } else if (user.likerPlus?.tier === 'civic') {
-    await revokeSharedMemberAccess(likerId);
-  }
 }
 
 // Emit every post-write notification for a processed subscription invoice:
@@ -1121,14 +1106,8 @@ async function resolvePlusCheckoutCustomer(wallet?: string, appUserId?: string):
     || (appUserId ? await getUserWithCivicLikerProperties(appUserId) : null);
   // The record outlives cancellation, so any record means a past trial or subscription.
   const hasHadPlus = !!likerUserInfo?.likerPlus;
-  if (likerUserInfo) {
-    // A shared-granted member may buy their own subscription: the paid sub
-    // supersedes the shared grant (renewals then skip them — the shared-member
-    // extend/revoke helpers only touch records with currentType 'shared').
-    const isSharedGranted = likerUserInfo.likerPlus?.currentType === 'shared';
-    if (likerUserInfo.isLikerPlus && !isSharedGranted) {
-      throw new ValidationError('User already has a Liker Plus subscription.', 429);
-    }
+  if (likerUserInfo?.isLikerPlus) {
+    throw new ValidationError('User already has a Liker Plus subscription.', 429);
   }
   return {
     userEmail: likerUserInfo?.email,
@@ -1511,12 +1490,9 @@ export async function processStripeSubscriptionCancellation(
     : null;
   const likerId = user?.user;
   const isTrialEnd = subscription.trial_end && subscription.cancel_at === subscription.trial_end;
-  // A shared-granted record is owned by the giver's lifecycle, not this
-  // (stale/foreign) Stripe subscription — never let it clobber the record.
-  const isSharedGranted = isSharedGrantedLikerPlus(user?.likerPlus);
   const isForOtherSubscription = isPlusRecordForOtherSubscription(user?.likerPlus, subscriptionId);
   // An unresolved wallet leaves the user's state unknown, so claim no revocation.
-  const hasClearedPlusEntitlement = !!user && !isSharedGranted && !isForOtherSubscription;
+  const hasClearedPlusEntitlement = !!user && !isForOtherSubscription;
 
   if (user) {
     const currentPeriodEnd = user.likerPlus?.currentPeriodEnd;
@@ -1546,13 +1522,6 @@ export async function processStripeSubscriptionCancellation(
         is_liker_plus_trial: false,
         liker_plus_tier: '',
       });
-    }
-
-    // A canceled Civic sub takes its members' access with it — but only when this
-    // subscription still owns the record; a record held by another provider is
-    // still granting those members access.
-    if (!isForOtherSubscription && user.likerPlus?.tier === 'civic') {
-      await revokeSharedMemberAccess(user.user);
     }
   } else {
     // eslint-disable-next-line no-console

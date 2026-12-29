@@ -29,7 +29,7 @@ import {
   PlusSweepResponseSchema,
   PlusVoicesResponseSchema,
 } from '../../util/api/plus/schemas';
-import { likeNFTBookUserCollection, userCollection } from '../../util/firebase';
+import { likeNFTBookUserCollection } from '../../util/firebase';
 import type { PlusSelfAffiliateEntry } from '../../util/api/plus/schemas';
 import { plusReadingServiceAuth } from '../../middleware/plus-reading-service-auth';
 import { plusSettleAdminAuth } from '../../middleware/plus-settle-admin-auth';
@@ -67,13 +67,11 @@ import {
   checkUserNameValid, filterPlusGiftCartData, normalizeLikerId, sendValidatedJSON,
 } from '../../util/ValidationHelper';
 import revenueCatRouter from './revenuecat';
-import sharedMemberRouter from './shared';
 import { getIpCountryFromRequest } from '../../util/misc';
 
 const router = Router();
 
 router.use('/revenuecat', revenueCatRouter);
-router.use('/shared', sharedMemberRouter);
 
 // Internal: the 3ook.com backend forwards already-paced Plus reading/TTS usage
 // deltas here (service-secret auth, no user JWT) to fund the reading-library
@@ -88,9 +86,7 @@ router.post('/reading/usage', plusReadingServiceAuth, validateBody(PlusReadingUs
       const key = wallet.toLowerCase();
       if (!fundingByWallet.has(key)) {
         const likerPlus = (await getUserWithCivicLikerPropertiesByWallet(wallet))?.likerPlus;
-        const giverId = likerPlus?.currentType === 'shared' ? likerPlus.grantedBy : undefined;
-        const giverDoc = giverId ? await userCollection.doc(giverId).get() : undefined;
-        fundingByWallet.set(key, isPlusReadingFunded(likerPlus, giverDoc?.data()?.likerPlus));
+        fundingByWallet.set(key, isPlusReadingFunded(likerPlus));
       }
       return fundingByWallet.get(key) as boolean;
     };

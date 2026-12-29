@@ -57,7 +57,6 @@ describe('sendPlusSubscriptionSlackNotification', () => {
 
   it.each([
     ['revenuecat' as const, 'https://app.revenuecat.com/'],
-    ['shared' as const, `https://${BOOK3_HOSTNAME}/store/@liker1`],
   ])('links a %s subscription to a usable page', async (method, expectedLink) => {
     await sendPlusSubscriptionSlackNotification({
       subscriptionId: 'txn_123',
@@ -94,7 +93,7 @@ describe('sendPlusSubscriptionSlackNotification', () => {
 
   // The Slack message turns the links into buttons, which reject an empty URL,
   // and JSON.stringify drops undefined keys before axios ever sends them.
-  it.each(['stripe', 'revenuecat', 'shared'] as const)('sends every link key for %s', async (method) => {
+  it.each(['stripe', 'revenuecat'] as const)('sends every link key for %s', async (method) => {
     await sendPlusSubscriptionSlackNotification({
       subscriptionId: 'txn_123',
       email: 'test@example.com',

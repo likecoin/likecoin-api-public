@@ -20,13 +20,6 @@ import {
   mapAttributionExtraProperties,
   resolveAffiliateGift,
 } from './index';
-// A shared-granted record is owned by the giver's lifecycle: terminal RevenueCat
-// events must never mutate it; only a grant (the member buying their own sub) may.
-import {
-  extendSharedMemberAccess,
-  isSharedGrantedLikerPlus,
-  revokeSharedMemberAccess,
-} from './sharedMember';
 import { calculatePlusDailyValue, recordPlusSubscriptionAccrual } from './revenueShare';
 import { updateIntercomUserAttributes, sendIntercomEvent } from '../../intercom';
 import { getPlusAcquisitionSlackEvent, sendPlusSubscriptionSlackNotification } from '../../slack';
@@ -158,14 +151,10 @@ function isPlusEntitlement(event: RevenueCatEvent): boolean {
   return !!mapProductIdToTierAndPeriod(event.product_id);
 }
 
-// Stripe-owned, shared-granted and staff-granted VIP records each follow their
+// Stripe-owned and staff-granted VIP records each follow their
 // own lifecycle, so terminal RevenueCat events must leave them alone.
 function isOwnedOutsideRevenueCat(likerPlus?: LikerPlusData): boolean {
-  return (
-    isStripeSubscription(likerPlus)
-    || isSharedGrantedLikerPlus(likerPlus)
-    || !!likerPlus?.isVIP
-  );
+  return isStripeSubscription(likerPlus) || !!likerPlus?.isVIP;
 }
 
 // SANDBOX events landing on the prod backend are quarantined: the resulting
@@ -400,21 +389,6 @@ async function handleGrant(
     Object.assign(grantUpdate, getPaymentUpdateFields(!!user.firstPaidAt));
   }
   await userCollection.doc(likerId).update(grantUpdate);
-
-  // Shared-membership seats follow the giver's Civic lifecycle: a Civic grant carries
-  // claimed members into the new period; a Civic→Plus product change
-  // (downgrade) revokes them. Skipped for quarantined sandbox traffic, which
-  // must not touch real members. Both helpers never fail the webhook.
-  if (!isQuarantinedSandbox(isSandbox)) {
-    if (tier === 'civic') {
-      await extendSharedMemberAccess(likerId, {
-        currentPeriodStart: purchasedAtMs,
-        currentPeriodEnd,
-      });
-    } else if (user.likerPlus?.tier === 'civic') {
-      await revokeSharedMemberAccess(likerId);
-    }
-  }
 
   // Skip the cross-Liker-ID dedupe query only when this Liker ID already RC-owns
   // this transaction with still-active access (the dominant case for RENEWAL et
@@ -878,8 +852,7 @@ async function handleExpiration(
   isSandbox: boolean,
 ) {
   // Don't let a (possibly stale) mobile expiration revoke a record that Stripe
-  // (web) currently owns, a shared-granted record owned by a giver's lifecycle,
-  // or a VIP grant. Grants always reclaim the record; terminal events do not.
+  // (web) currently owns, or a VIP grant. Grants always reclaim the record; terminal events do not.
   if (isOwnedOutsideRevenueCat(user.likerPlus)) return;
   if (!user.likerPlus) return;
   if (isSandboxLockedOut(isSandbox, user.likerPlus)) return;
@@ -894,10 +867,6 @@ async function handleExpiration(
     currentPeriodEnd: Math.min(user.likerPlus.currentPeriodEnd || expiredAt, expiredAt),
     subscriptionStatus: 'canceled',
   });
-  // An expired Civic sub takes its members' access with it.
-  if (user.likerPlus.tier === 'civic') {
-    await revokeSharedMemberAccess(likerId);
-  }
   if (isQuarantinedSandbox(isSandbox)) return;
   await clearIntercomPlusFlags(likerId);
   // No value/currency on purpose: churn must reach PostHog but never Meta/GA as a
@@ -1053,7 +1022,7 @@ async function handleBillingIssue(
 }
 
 // Movable only if RevenueCat owns the record and it still confers access.
-// Stripe-owned/shared-granted/VIP records follow their own lifecycles, and
+// Stripe-owned/VIP records follow their own lifecycles, and
 // isSandboxLockedOut prevents sandbox events copying a live prod subscription.
 function isTransferableLikerPlus(
   likerPlus: LikerPlusData | undefined,

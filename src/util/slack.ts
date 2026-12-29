@@ -536,8 +536,6 @@ export async function sendPlusSubscriptionSlackNotification({
       methodDisplayName = 'Stripe';
     } else if (method === 'revenuecat') {
       methodDisplayName = 'RevenueCat';
-    } else if (method === 'shared') {
-      methodDisplayName = 'shared by Civic';
     }
 
     await axios.post(PLUS_SUBSCRIPTION_NOTIFICATION_WEBHOOK, {
