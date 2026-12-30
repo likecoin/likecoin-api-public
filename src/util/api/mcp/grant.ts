@@ -67,6 +67,13 @@ function signRefreshSecret(familyKey: string, secret: string): string {
   return crypto.createHmac('sha256', familyKey).update(secret).digest('base64url');
 }
 
+function isFamilyRefreshToken(
+  familyKey: string,
+  { secret, mac }: { secret: string; mac?: string },
+): boolean {
+  return !!mac && safeEqual(mac, signRefreshSecret(familyKey, secret));
+}
+
 function issueTokens(grantId: string, scopes: McpScope[], familyKey: string) {
   const accessToken = `${grantId}.${randomSecret()}`;
   const refreshSecret = randomSecret();
@@ -179,14 +186,14 @@ export async function refreshGrant(input: {
 }): Promise<TokenResponse> {
   const parsed = parseToken(input.refreshToken);
   if (!parsed) throw new ValidationError('INVALID_GRANT', 400);
-  const { grantId, secret, mac } = parsed;
+  const { grantId } = parsed;
   const grantRef = oauthGrantCollection.doc(grantId);
   const response = await db.runTransaction(async (t) => {
     const data = (await t.get(grantRef)).data();
     if (!data || data.revokedAt || data.clientId !== input.clientId) return null;
     if (!safeEqual(sha256(input.refreshToken), data.refreshTokenHash)) {
       // Only an issued token proves leakage, a made-up one must not revoke the grant.
-      if (mac && safeEqual(mac, signRefreshSecret(data.refreshFamilyKey, secret))) {
+      if (isFamilyRefreshToken(data.refreshFamilyKey, parsed)) {
         t.update(grantRef, { revokedAt: Date.now() });
       }
       return null;
@@ -216,6 +223,8 @@ export async function verifyAccessToken(token: string): Promise<McpGrantContext 
   ) {
     return null;
   }
+  // Checked on every call, so that disabling a wallet cuts off the tokens it already issued.
+  if (!await isMcpEnabledForWallet(data.wallet)) return null;
   if (!data.lastUsedAt || now - data.lastUsedAt >= LAST_USED_WRITE_INTERVAL_MS) {
     // Usage bookkeeping only, so a failed write must not reject a valid token.
     await grantRef.update({ lastUsedAt: now }).catch(() => {});
@@ -227,15 +236,17 @@ export async function verifyAccessToken(token: string): Promise<McpGrantContext 
 }
 
 export async function revokeToken(token: string): Promise<void> {
-  const grantId = parseToken(token)?.grantId;
-  if (!grantId) return;
-  const grantRef = oauthGrantCollection.doc(grantId);
+  const parsed = parseToken(token);
+  if (!parsed) return;
+  const grantRef = oauthGrantCollection.doc(parsed.grantId);
   const data = (await grantRef.get()).data();
   if (!data || data.revokedAt) return;
-  const hash = sha256(token);
-  if (safeEqual(hash, data.accessTokenHash) || safeEqual(hash, data.refreshTokenHash)) {
-    await grantRef.update({ revokedAt: Date.now() });
-  }
+  // A rotated-out refresh token revokes too, but a rotated-out access token cannot be verified.
+  const isIssuedToken = (
+    safeEqual(sha256(token), data.accessTokenHash)
+    || isFamilyRefreshToken(data.refreshFamilyKey, parsed)
+  );
+  if (isIssuedToken) await grantRef.update({ revokedAt: Date.now() });
 }
 
 export async function listGrants(wallet: string): Promise<Array<{

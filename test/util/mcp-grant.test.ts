@@ -209,6 +209,20 @@ describe('MCP OAuth grant', () => {
     }
   });
 
+  it('輪換後用舊的 refresh token 撤銷，仍會撤銷整個授權', async () => {
+    const first = await exchange(await createAuthorizationCode(base));
+    const second = await refresh(first.refresh_token);
+    await revokeToken(first.refresh_token);
+    expect(await verifyAccessToken(second.access_token)).toBeNull();
+    await expect(refresh(second.refresh_token)).rejects.toThrow('INVALID_GRANT');
+  });
+
+  it('授權後關閉 MCP，已發出的 access token 即時失效', async () => {
+    const tokens = await exchange(await createAuthorizationCode(base));
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
+    expect(await verifyAccessToken(tokens.access_token)).toBeNull();
+  });
+
   it('撤銷未知的 token 不丟錯，也不影響授權', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     const [grantId] = tokens.access_token.split('.');
