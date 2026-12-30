@@ -26,11 +26,14 @@ export default defineConfig(
       },
     },
     rules: {
-      // Warn only: many existing names are API and Firestore field names
-      // that cannot be renamed, and the rule misreads the `ID` in `UUID`/`DID`.
+      // Warn only until the existing names are renamed. Property names are
+      // skipped: many are API and Firestore fields that cannot change.
       'acrocase/acrocase': [
         'warn',
-        { acronyms: ['DID', 'EPUB', 'EVM', 'ISCN', 'NFT', 'TTS', 'UTM'] },
+        {
+          acronyms: ['DID', 'EPUB', 'EVM', 'ISCN', 'NFT', 'TTS', 'UTM'],
+          properties: 'never',
+        },
       ],
       'import/extensions': [
         'error',
