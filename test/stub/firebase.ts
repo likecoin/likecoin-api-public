@@ -15,8 +15,8 @@ import type { TxData, ArweaveTxData } from '../../src/types/transaction';
 import type {
   ConfigData,
   OAuthClientInfo,
-  OAuthCodeData,
-  OAuthGrantData,
+  McpCodeData,
+  McpGrantData,
 } from '../../src/types/firestore';
 
 // Stub a Firestore Timestamp-like object whose closure remembers the captured Date,
@@ -77,8 +77,8 @@ const likeNftBookData: StubData[] = [];
 const likeNftBookUserData: StubData[] = [];
 const configData: StubData[] = [];
 const likerIdHandleData: StubData[] = [];
-const oauthGrantData: StubData[] = [];
-const oauthCodeData: StubData[] = [];
+const mcpGrantData: StubData[] = [];
+const mcpCodeData: StubData[] = [];
 
 // Load test data
 try {
@@ -106,8 +106,8 @@ export function resetTestData() {
   likeNftBookUserData.length = 0;
   configData.length = 0;
   likerIdHandleData.length = 0;
-  oauthGrantData.length = 0;
-  oauthCodeData.length = 0;
+  mcpGrantData.length = 0;
+  mcpCodeData.length = 0;
 }
 
 function docData(obj: StubData): any {
@@ -413,10 +413,10 @@ export const likePlusGiftCartCollection = createCollection([]) as
   CollectionReference<PlusGiftCartData>;
 export const likerIdHandleCollection = createCollection(likerIdHandleData) as
   CollectionReference<LikerIdHandleData>;
-export const oauthGrantCollection = createCollection(oauthGrantData) as
-  CollectionReference<OAuthGrantData>;
-export const oauthCodeCollection = createCollection(oauthCodeData) as
-  CollectionReference<OAuthCodeData>;
+export const mcpGrantCollection = createCollection(mcpGrantData) as
+  CollectionReference<McpGrantData>;
+export const mcpCodeCollection = createCollection(mcpCodeData) as
+  CollectionReference<McpCodeData>;
 
 function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise<any> {
   return updateFunc({

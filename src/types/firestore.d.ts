@@ -34,7 +34,7 @@ export interface BookUserInfoResult {
   likerUserInfo: UserCivicLikerProperties | null;
 }
 
-export interface OAuthCodeData {
+export interface McpCodeData {
   wallet: string;
   clientId: string;
   clientName: string;
@@ -47,7 +47,7 @@ export interface OAuthCodeData {
   grantId: string | null;
 }
 
-export interface OAuthGrantData {
+export interface McpGrantData {
   wallet: string;
   clientId: string;
   clientName: string;

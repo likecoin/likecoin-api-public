@@ -13,8 +13,8 @@ import {
   FIRESTORE_LIKER_PLUS_GIFT_CART_ROOT,
   FIRESTORE_ISCN_ARWEAVE_TX_ROOT,
   FIRESTORE_LIKER_ID_HANDLE_ROOT,
-  FIRESTORE_OAUTH_GRANT_ROOT,
-  FIRESTORE_OAUTH_CODE_ROOT,
+  FIRESTORE_MCP_GRANT_ROOT,
+  FIRESTORE_MCP_CODE_ROOT,
 } from '../../config/config';
 import serviceAccount from '../../config/serviceAccountKey.json';
 import type { UserData, LikerIdHandleData } from '../types/user';
@@ -30,8 +30,8 @@ import type { TxData, ArweaveTxData } from '../types/transaction';
 import type {
   ConfigData,
   OAuthClientInfo,
-  OAuthCodeData,
-  OAuthGrantData,
+  McpCodeData,
+  McpGrantData,
 } from '../types/firestore';
 
 let database: admin.firestore.Firestore | undefined;
@@ -106,14 +106,15 @@ export const likerIdHandleCollection = getCollection<LikerIdHandleData>(
   FIRESTORE_LIKER_ID_HANDLE_ROOT
     || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}Handle` : undefined),
 );
-// Same derived fallback as likerIdHandleCollection, so a deployed config.js can't break import.
-export const oauthGrantCollection = getCollection<OAuthGrantData>(
-  FIRESTORE_OAUTH_GRANT_ROOT
-    || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}OAuthGrant` : undefined),
+// Derived from the book user root, which holds the MCP flag,
+// so that a deployed config.js lacking these keys can't break import.
+export const mcpGrantCollection = getCollection<McpGrantData>(
+  FIRESTORE_MCP_GRANT_ROOT
+    || (FIRESTORE_LIKER_NFT_BOOK_USER_ROOT ? `${FIRESTORE_LIKER_NFT_BOOK_USER_ROOT}McpGrant` : undefined),
 );
-export const oauthCodeCollection = getCollection<OAuthCodeData>(
-  FIRESTORE_OAUTH_CODE_ROOT
-    || (FIRESTORE_USER_ROOT ? `${FIRESTORE_USER_ROOT}OAuthCode` : undefined),
+export const mcpCodeCollection = getCollection<McpCodeData>(
+  FIRESTORE_MCP_CODE_ROOT
+    || (FIRESTORE_LIKER_NFT_BOOK_USER_ROOT ? `${FIRESTORE_LIKER_NFT_BOOK_USER_ROOT}McpCode` : undefined),
 );
 
 function getBucket(): ReturnType<admin.storage.Storage['bucket']> {
