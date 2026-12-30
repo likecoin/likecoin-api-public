@@ -256,9 +256,3 @@ export async function rotateArweaveTxAccessToken(txHash: string): Promise<string
   });
   return accessToken;
 }
-
-export async function getArweaveTxAccessToken(txHash: string): Promise<string | undefined> {
-  const doc = await iscnArweaveTxCollection.doc(txHash).get();
-  const data = doc.data();
-  return data?.accessToken;
-}
