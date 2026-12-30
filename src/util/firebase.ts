@@ -110,11 +110,11 @@ export const likerIdHandleCollection = getCollection<LikerIdHandleData>(
 // so that a deployed config.js lacking these keys can't break import.
 export const mcpGrantCollection = getCollection<McpGrantData>(
   FIRESTORE_MCP_GRANT_ROOT
-    || (FIRESTORE_LIKER_NFT_BOOK_USER_ROOT ? `${FIRESTORE_LIKER_NFT_BOOK_USER_ROOT}McpGrant` : undefined),
+    || (FIRESTORE_LIKER_NFT_BOOK_USER_ROOT ? `${FIRESTORE_LIKER_NFT_BOOK_USER_ROOT}_mcp_grant` : undefined),
 );
 export const mcpCodeCollection = getCollection<McpCodeData>(
   FIRESTORE_MCP_CODE_ROOT
-    || (FIRESTORE_LIKER_NFT_BOOK_USER_ROOT ? `${FIRESTORE_LIKER_NFT_BOOK_USER_ROOT}McpCode` : undefined),
+    || (FIRESTORE_LIKER_NFT_BOOK_USER_ROOT ? `${FIRESTORE_LIKER_NFT_BOOK_USER_ROOT}_mcp_code` : undefined),
 );
 
 function getBucket(): ReturnType<admin.storage.Storage['bucket']> {
