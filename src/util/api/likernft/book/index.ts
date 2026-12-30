@@ -1,4 +1,3 @@
-// eslint-disable-next-line import/no-extraneous-dependencies
 import type { Request } from 'express';
 import type { Query } from 'firebase-admin/firestore';
 import { ValidationError } from '../../../ValidationError';

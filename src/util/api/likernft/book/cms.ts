@@ -87,7 +87,6 @@ export async function bulkSetNFTBookCMSTagOrder(
   const results: PromiseSettledResult<any>[] = [];
   for (let i = 0; i < classIds.length; i += BULK_UPDATE_CONCURRENCY) {
     const chunk = classIds.slice(i, i + BULK_UPDATE_CONCURRENCY);
-    // eslint-disable-next-line no-await-in-loop
     const chunkResults = await Promise.allSettled(
       chunk.map((classId) => likeNFTBookCollection.doc(classId)
         .update(payloadByNFTClassId.get(classId))),

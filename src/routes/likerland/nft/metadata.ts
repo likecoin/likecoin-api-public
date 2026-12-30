@@ -69,7 +69,6 @@ async function getNFTClassChainMetadata(classId) {
   } catch (err) {
     const error = err as AxiosError;
     if (error.response && (error.response.data as { code?: number }).code === 2) {
-      // eslint-disable-next-line no-console
       throw new Error('NFT_CLASS_NOT_FOUND');
     }
     throw err;

@@ -21,7 +21,6 @@ const STRIPE_FEED_DISABLE_CHECKOUT = 'true';
 // account uses Stripe Tax; left blank otherwise (column present, value empty).
 const STRIPE_FEED_TAX_CODE = '';
 
-/* eslint-disable camelcase -- Stripe product feed column names are snake_case per spec */
 export interface StripeFeedItem {
   id: string;
   title: string;
@@ -59,7 +58,6 @@ const STRIPE_FEED_CSV_COLUMNS: Array<keyof StripeFeedItem> = [
   'disable_checkout',
   'stripe_product_tax_code',
 ];
-/* eslint-enable camelcase */
 
 function buildFeedItem(v: CatalogVariant): StripeFeedItem {
   const item: StripeFeedItem = {

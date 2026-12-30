@@ -38,7 +38,6 @@ async function createClient() {
 async function sendMany(count: number, send: (i: number) => Promise<{ status: number }>) {
   const statuses: number[] = [];
   for (let i = 0; i < count; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     statuses.push((await send(i)).status);
   }
   return statuses;

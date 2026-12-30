@@ -21,7 +21,6 @@ async function listMatchingHandpickedBooks(
   const matches: ListingWithId[] = [];
   let cursor: FirebaseFirestore.DocumentSnapshot | undefined;
   for (let batch = 0; batch < PICK_TAG_MAX_BATCHES && matches.length < limit; batch += 1) {
-    // eslint-disable-next-line no-await-in-loop
     const result = await listHandpickedNFTBookInfoBatch(tagId, {
       limit: PICK_TAG_BATCH_SIZE,
       cursor,

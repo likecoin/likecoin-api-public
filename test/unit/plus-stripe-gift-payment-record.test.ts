@@ -38,12 +38,11 @@ vi.mock('../../src/util/api/plus/revenueShare', async (importOriginal) => ({
   recordPlusSubscriptionAccrual: vi.fn(),
 }));
 
-// eslint-disable-next-line import/first, import/no-relative-packages
+// eslint-disable-next-line import/first
 import config from '../../config/config';
 
 (config as Record<string, unknown>).LIKER_PLUS_PRODUCT_ID = 'prod_plus';
 
-// eslint-disable-next-line import/first
 const { processStripeSubscriptionInvoice } = await import('../../src/util/api/plus');
 
 const WALLET = '0x4b25758E41f9240C8EB8831cEc7F1a02686387fa'; // user `testing` in test/data/user.json

@@ -18,7 +18,6 @@ export async function fetchStreamWithFallback(urls: string[], {
   let lastError: unknown = new Error('NO_GATEWAY_URL');
   for (const url of urls) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       const res = await axios.get<Readable>(url, {
         responseType: 'stream',
         timeout,

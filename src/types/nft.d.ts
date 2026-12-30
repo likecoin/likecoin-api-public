@@ -32,7 +32,6 @@ export interface LikeNFTMetadata {
 
 export interface LikeNFTMetadataFiltered {
   image?: string;
-  /* eslint-disable camelcase */
   external_url?: string;
   description?: string;
   name?: string;
@@ -43,6 +42,5 @@ export interface LikeNFTMetadataFiltered {
   iscn_owner?: string;
   iscn_record_timestamp?: string;
   iscn_stakeholders?: any;
-  /* eslint-enable camelcase */
   [key: string]: any;
 }

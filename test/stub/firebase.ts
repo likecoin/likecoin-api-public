@@ -78,9 +78,9 @@ const likerIdHandleData: StubData[] = [];
 
 // Load test data
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
   userData = require('../data/user.json').users || [];
-  // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+  // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
   likerNftData = require('../data/likernft.json').likernft || [];
 } catch (e) {
   // Test data files may not exist, that's okay
@@ -89,9 +89,9 @@ try {
 // Reset function to restore initial data
 export function resetTestData() {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
     userData = require('../data/user.json').users || [];
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
     likerNftData = require('../data/likernft.json').likernft || [];
   } catch (e) {
     // Ignore errors
@@ -483,14 +483,10 @@ function createDb(): Firestore {
           });
         },
         commit: async () => {
-          // eslint-disable-next-line no-restricted-syntax
           for (const op of ops) {
-            // eslint-disable-next-line no-await-in-loop
             await op.precheck();
           }
-          // eslint-disable-next-line no-restricted-syntax
           for (const op of ops) {
-            // eslint-disable-next-line no-await-in-loop
             await op.apply();
           }
         },

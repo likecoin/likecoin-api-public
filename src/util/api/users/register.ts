@@ -63,7 +63,6 @@ export async function suggestAvailableUserName(username = '') {
     tryName = `${tryName}${getRandomPaddedDigits(RANDOM_DIGIT_LENGTH)}`;
   }
   while (!isIDAvailable && tries < MAX_SUGGEST_TRY) {
-    // eslint-disable-next-line no-await-in-loop
     if (await isHandleAvailable(tryName)) {
       isIDAvailable = true;
       break;

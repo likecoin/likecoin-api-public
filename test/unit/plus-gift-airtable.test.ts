@@ -72,7 +72,7 @@ vi.mock('../../src/util/logServerEvents', () => ({ default: vi.fn() }));
 
 // Mutate the real config singleton rather than mocking config/config, which would
 // turn it into a strict-ESM module and break consumers reading unset keys.
-// eslint-disable-next-line import/first, import/no-relative-packages
+// eslint-disable-next-line import/first
 import config from '../../config/config';
 
 const cfg = config as Record<string, unknown>;
@@ -81,7 +81,6 @@ cfg.LIKER_PLUS_GIFT_MONTHLY_PRICE_ID = 'price_gift_monthly';
 cfg.LIKER_PLUS_YEARLY_PRICE_ID = 'price_plus_yearly';
 cfg.LIKER_PLUS_MONTHLY_PRICE_ID = 'price_plus_monthly';
 
-// eslint-disable-next-line import/first
 const {
   processPlusGiftStripePurchase,
   claimPlusGiftCart,

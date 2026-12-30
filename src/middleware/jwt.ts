@@ -119,7 +119,7 @@ export const jwtAuth = (
     const { payload, header } = j;
     if (payload && (payload as JwtPayload).azp) {
       const clientSecret = await fetchProviderClientInfo((payload as JwtPayload).azp, req);
-      secret = getProviderJWTSecret(clientSecret); // eslint-disable-line no-param-reassign
+      secret = getProviderJWTSecret(clientSecret);
       algorithm = 'HS256';
     } else if (header && header.alg && verifyAlgorithms.includes(header.alg)) {
       secret = verifySecrets[header.alg];
@@ -174,7 +174,7 @@ export const jwtOptionalAuth = (
     const { payload, header } = decoded as JwtPayload;
     if (payload && (payload as JwtPayload).azp) {
       const clientSecret = await fetchProviderClientInfo((payload as JwtPayload).azp, req);
-      secret = getProviderJWTSecret(clientSecret); // eslint-disable-line no-param-reassign
+      secret = getProviderJWTSecret(clientSecret);
       algorithm = 'HS256';
     } else if (header && header.alg && verifyAlgorithms.includes(header.alg)) {
       secret = verifySecrets[header.alg];

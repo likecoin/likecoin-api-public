@@ -39,13 +39,12 @@ vi.mock('../../src/util/api/plus/revenueShare', async (importOriginal) => ({
   recordPlusSubscriptionAccrual: vi.fn(),
 }));
 
-// eslint-disable-next-line import/first, import/no-relative-packages
+// eslint-disable-next-line import/first
 import config from '../../config/config';
 
 const cfg = config as Record<string, unknown>;
 cfg.LIKER_PLUS_PRODUCT_ID = 'prod_plus';
 
-// eslint-disable-next-line import/first
 const {
   isStripeCancellationScheduled,
   processStripePaymentFailure,

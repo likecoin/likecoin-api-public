@@ -92,7 +92,6 @@ router.get(
         .pipe(resizedImage)
         // .pipe(combinedImage)
         .pipe(res);
-      return;
     } catch (err) {
       next(err);
     }
@@ -121,7 +120,6 @@ router.get(
       res.set('Cache-Control', `public, max-age=3600, s-maxage=3600, stale-while-revalidate=${ONE_DAY_IN_S}, stale-if-error=${ONE_DAY_IN_S}`);
       res.type('model/gltf+json');
       res.status(200).send(model);
-      return;
     } catch (err) {
       next(err);
     }

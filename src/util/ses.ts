@@ -31,7 +31,7 @@ import {
 import { TransactionFeeInfo } from './api/likernft/book/type';
 import type { BookShippingDetails } from '../types/book';
 
-// eslint-disable-next-line import/no-dynamic-require, global-require
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const awsConfig = TEST_MODE ? {} : require('../../config/aws.json');
 
 // Exported for tests to spy on sendEmail and snapshot the built params.

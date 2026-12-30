@@ -130,7 +130,6 @@ export async function createAirtablePublicationRecord({
 
   try {
     if (!base) throw new Error('Airtable base is not initialized');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fields: any = {
       Timestamp: (!Number.isNaN(timestamp.getTime()) ? timestamp : new Date()).toISOString(),
       'Owner Wallet': ownerWallet,

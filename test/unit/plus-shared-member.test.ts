@@ -214,7 +214,6 @@ describe('createSharedMemberInvite', () => {
     const req = { user: { wallet } };
     let lastInviteId = '';
     for (let i = 1; i <= SHARED_MEMBER_SEATS; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
       const result = await createSharedMemberInvite(
         { email: `friend${i}@example.com` },
         req,

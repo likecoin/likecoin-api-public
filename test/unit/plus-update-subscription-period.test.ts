@@ -20,7 +20,7 @@ vi.mock('../../src/util/stripe', async (importOriginal) => {
 // Give Civic resolvable price ids by mutating the real config singleton (rather
 // than mocking config/config, whose object form turns it into a strict-ESM
 // module and breaks the many consumers that read keys config.js leaves unset).
-// eslint-disable-next-line import/first, import/no-relative-packages
+// eslint-disable-next-line import/first
 import config from '../../config/config';
 
 const cfg = config as Record<string, unknown>;
@@ -31,7 +31,6 @@ cfg.LIKER_PLUS_YEARLY_PRICE_ID = 'price_plus_yearly';
 cfg.LIKER_PLUS_PRODUCT_ID = 'prod_plus';
 cfg.LIKER_PLUS_CIVIC_PRODUCT_ID = 'prod_civic';
 
-// eslint-disable-next-line import/first
 const { updateSubscriptionPeriod } = await import('../../src/util/api/plus');
 
 const SUB_ID = 'sub_test';

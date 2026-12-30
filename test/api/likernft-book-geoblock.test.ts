@@ -180,7 +180,6 @@ describe('publisher restrictedTerritories', () => {
     await seedListing(classId, { restrictedTerritories: ['HK', 'CN'], ...source });
 
     for (const restrictedTerritories of [[], ['JP'], ['HK', 'JP']]) {
-      // eslint-disable-next-line no-await-in-loop
       const res = await postSettings(classId, { restrictedTerritories });
       expect(res.status).toBe(403);
       expect(res.data).toContain('RESTRICTED_TERRITORIES_LOCKED');

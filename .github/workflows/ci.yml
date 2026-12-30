@@ -25,7 +25,7 @@ jobs:
       # No --fix, unlike the `lint` script: --fix mutates the checkout and lets
       # auto-fixable violations exit 0, so CircleCI has never caught them.
       - name: Lint
-        run: npx eslint --ext .ts,.js src test
+        run: npx eslint src test
 
       - name: Build
         run: npm run build

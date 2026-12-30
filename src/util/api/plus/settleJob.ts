@@ -1,5 +1,4 @@
-/* eslint-disable no-await-in-loop, no-restricted-syntax */
-/* eslint-disable no-continue, import/prefer-default-export */
+/* eslint-disable no-continue */
 import {
   FieldValue, db, configCollection, likeNFTBookCollection, likeNFTBookUserCollection,
 } from '../../firebase';
