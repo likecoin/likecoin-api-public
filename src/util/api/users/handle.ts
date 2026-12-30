@@ -48,7 +48,6 @@ export async function resolveUserDocByHandle(
   // legacy ids predate the lowercase-only rule.
   const casings = lowered === handle ? [handle] : [handle, lowered];
   for (const candidate of casings) {
-    // eslint-disable-next-line no-await-in-loop
     const selfDoc = await userCollection.doc(candidate).get();
     if (selfDoc.exists) {
       handleCache.set(handle, candidate);

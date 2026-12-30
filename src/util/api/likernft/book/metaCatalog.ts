@@ -8,7 +8,6 @@ const META_CATALOG_GOOGLE_PRODUCT_CATEGORY = 'Media > Books > E-Books';
 // template. Books map to "Media > Books".
 const META_CATALOG_FB_PRODUCT_CATEGORY = 'Media > Books';
 
-/* eslint-disable camelcase -- Meta product catalog field names must be snake_case per spec */
 export interface MetaCatalogItem {
   id: string;
   title: string;
@@ -27,14 +26,12 @@ export interface MetaCatalogItem {
   custom_label_1?: string;
   custom_label_2?: string;
 }
-/* eslint-enable camelcase */
 
 // Column order follows Meta's official catalog CSV template (Commerce Manager →
 // Data sources → "Use template"). We emit only the columns we populate; Meta
 // treats absent optional columns as empty. `custom_label_0` is a standard Meta
 // feed column used for product-set filtering even though it is not pre-printed
 // in the downloadable template.
-/* eslint-disable camelcase -- Meta product catalog field names must be snake_case per spec */
 const META_CATALOG_CSV_COLUMNS: Array<keyof MetaCatalogItem> = [
   'id',
   'title',
@@ -53,7 +50,6 @@ const META_CATALOG_CSV_COLUMNS: Array<keyof MetaCatalogItem> = [
   'custom_label_1',
   'custom_label_2',
 ];
-/* eslint-enable camelcase */
 
 function buildItem(v: CatalogVariant): MetaCatalogItem {
   const item: MetaCatalogItem = {

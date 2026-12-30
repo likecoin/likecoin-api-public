@@ -112,7 +112,6 @@ export async function notifyIrys(txHash: string): Promise<void> {
   let lastError: Error | undefined;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       const res = await axios.post(url, { tx_id: txHash }, { validateStatus: () => true });
       if (res.status >= 200 && res.status < 300) return;
       const body = readIrysResponseBody(res);
@@ -123,7 +122,6 @@ export async function notifyIrys(txHash: string): Promise<void> {
       // exactly what strands, so retry these too rather than aborting the loop.
       lastError = err instanceof Error ? err : new Error(String(err));
     }
-    // eslint-disable-next-line no-await-in-loop
     if (attempt < 4) await sleep(1000 * (attempt + 1));
   }
   throw lastError || new Error('IRYS_NOTIFY_FAILED');

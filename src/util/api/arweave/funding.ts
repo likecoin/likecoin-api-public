@@ -53,9 +53,7 @@ export async function reconcilePendingIrysFunding({
     // each after a full retry ladder — bail out and let the next run retry.
     if (consecutiveFailures >= 3) break;
     try {
-      // eslint-disable-next-line no-await-in-loop
       await notifyIrys(fundingTxHash);
-      // eslint-disable-next-line no-await-in-loop
       await markArweaveTxFundingCredited(id);
       results.push({ id, fundingTxHash, credited: true });
       consecutiveFailures = 0;

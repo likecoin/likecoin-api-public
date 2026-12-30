@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import uuidv4 from 'uuid/v4';
 import { TEST_MODE, EXTERNAL_HOSTNAME } from '../constant';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const config = require('../../config/config');
 
 const { PROVIDER_JWT_COMMON_SECRET } = config;

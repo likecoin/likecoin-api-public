@@ -50,7 +50,6 @@ import {
 // Unified RevenueCat webhook event. Only the fields we consume are typed; the
 // payload carries many more (see https://www.revenuecat.com/docs/integrations/webhooks).
 // Field names mirror RevenueCat's snake_case wire format.
-/* eslint-disable camelcase */
 export interface RevenueCatEvent {
   type: string;
   id?: string;
@@ -83,7 +82,6 @@ export interface RevenueCatEvent {
   // affiliate channel, ad-attribution ids). Each is { value, updated_at_ms }.
   subscriber_attributes?: Record<string, { value?: string; updated_at_ms?: number }>;
 }
-/* eslint-enable camelcase */
 
 // RevenueCat's `price` is normalized to USD, while `currency` describes
 // `price_in_purchased_currency` (the amount the customer actually paid). Pairing

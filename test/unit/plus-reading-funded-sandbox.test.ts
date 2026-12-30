@@ -9,7 +9,6 @@ vi.mock('../../src/constant', async (importOriginal) => ({
   IS_TESTNET: undefined,
 }));
 
-// eslint-disable-next-line import/first
 const { isPlusReadingFunded } = await import('../../src/util/api/plus/revenueShare');
 
 describe('isPlusReadingFunded on production', () => {

@@ -8,7 +8,6 @@ import {
 
 let intercomClient: IntercomClient | null = null;
 
-/* eslint-disable camelcase */
 export interface IntercomUserCustomAttributes {
   evm_wallet?: string;
   like_wallet?: string;
@@ -21,7 +20,6 @@ export interface IntercomUserCustomAttributes {
   has_purchased_paid_book?: boolean;
   [key: string]: unknown;
 }
-/* eslint-enable camelcase */
 
 function getIntercomClient(): IntercomClient | null {
   if (!INTERCOM_ACCESS_TOKEN) return null;

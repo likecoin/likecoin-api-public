@@ -20,7 +20,6 @@ vi.mock('../../src/constant', async (importOriginal) => ({
 }));
 vi.stubEnv('CI', '');
 
-// eslint-disable-next-line import/first
 const { createAirtableSubscriptionPaymentRecord } = await import('../../src/util/airtable');
 
 const RECORD = {

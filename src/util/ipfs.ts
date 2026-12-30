@@ -1,6 +1,6 @@
 import { create, IPFSHTTPClient } from 'ipfs-http-client';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const config = require('../../config/config');
 
 const {

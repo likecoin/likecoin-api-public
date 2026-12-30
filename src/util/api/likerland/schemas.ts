@@ -1,4 +1,3 @@
-/* eslint-disable import/prefer-default-export */
 import { z } from 'zod';
 import { NFTBookListingInfoFilteredSchema } from '../likernft/book/schemas';
 

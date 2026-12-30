@@ -6,7 +6,6 @@ import mockEVMAddress from './address';
 import { jwtSign } from './jwt';
 import { likeNFTBookCollection } from '../../src/util/firebase';
 import { makeTimestampFromMillis as ts } from '../stub/firebase';
-// eslint-disable-next-line import/no-relative-packages
 import { LIKER_NFT_BOOK_GLOBAL_READONLY_MODERATOR_ADDRESSES } from '../../config/config';
 
 const BASE_URL = '/api/likernft/book/store';

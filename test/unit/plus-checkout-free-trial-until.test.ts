@@ -14,7 +14,7 @@ vi.mock('../../src/util/stripe', async (importOriginal) => {
 
 // Mutate the real config singleton rather than mocking config/config, which would
 // turn it into a strict-ESM module and break consumers reading unset keys.
-// eslint-disable-next-line import/first, import/no-relative-packages
+// eslint-disable-next-line import/first
 import config from '../../config/config';
 // eslint-disable-next-line import/first
 import { PLUS_FREE_TRIAL_FROM, PLUS_FREE_TRIAL_UNTIL } from '../../src/constant';
@@ -25,7 +25,6 @@ const cfg = config as Record<string, unknown>;
 cfg.LIKER_PLUS_MONTHLY_PRICE_ID = 'price_plus_monthly';
 cfg.LIKER_PLUS_YEARLY_PRICE_ID = 'price_plus_yearly';
 
-// eslint-disable-next-line import/first
 const { createNewPlusCheckoutSession } = await import('../../src/util/api/plus');
 
 // A dedicated user that never had Plus, so trial eligibility rules can't drop the trial.

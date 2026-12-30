@@ -26,7 +26,6 @@ vi.mock('../../src/constant', async (importOriginal) => ({
 }));
 vi.stubEnv('CI', '');
 
-// eslint-disable-next-line import/first
 const { updateAirtablePublicationRecord } = await import('../../src/util/airtable');
 
 const ID = '0xclassification';

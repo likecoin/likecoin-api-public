@@ -23,7 +23,6 @@ vi.mock('../../src/constant', async (importOriginal) => ({
 }));
 vi.stubEnv('CI', '');
 
-// eslint-disable-next-line import/first
 const { queryAirtableForPublication } = await import('../../src/util/airtable');
 
 describe('queryAirtableForPublication ISBN search', () => {

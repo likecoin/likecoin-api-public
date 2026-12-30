@@ -27,12 +27,10 @@ vi.mock('../../src/constant', async (importOriginal) => ({
 }));
 vi.stubEnv('CI', '');
 
-// eslint-disable-next-line import/first
 const {
   createAirtableBookSalesRecordFromFreePurchase,
   createAirtableBookSalesRecordFromStripePaymentIntent,
 } = await import('../../src/util/airtable');
-// eslint-disable-next-line import/first
 const { getAirtableMerchSalesInfo } = await import('../../src/util/api/likernft/book/cart');
 
 const BOOK_SALES_TABLE_ID = 'tblrSSj45M6frGRdM';

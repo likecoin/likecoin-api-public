@@ -1,4 +1,3 @@
-/* eslint-disable camelcase */
 import { readContract } from 'viem/actions';
 import { getAddress, parseEventLogs } from 'viem';
 import axios from 'axios';

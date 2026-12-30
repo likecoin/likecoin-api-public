@@ -10,7 +10,7 @@
     "clean": "rm -rf dist && mkdir dist && ln -s ../config ./dist/config",
     "dev": "IS_TESTNET=true tsx --watch src/index.ts",
     "build": "npm run clean && NODE_ENV=production tsc && cp ./src/locales/*.json ./dist/src/locales/",
-    "lint": "eslint --ext .ts,.js src test --fix",
+    "lint": "eslint src test --fix",
     "start": "NODE_ENV=production node dist/src/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -73,24 +73,30 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
     "@types/cookie-parser": "^1.4.3",
     "@types/express": "^5.0.6",
     "@types/node": "^24",
     "@types/sharp": "^0.31.0",
-    "@typescript-eslint/eslint-plugin": "^6.21.0",
-    "@typescript-eslint/parser": "^6.21.0",
+    "@typescript-eslint/parser": "^8.79.0",
     "@vitest/coverage-v8": "^3.2.4",
     "@vitest/ui": "^3.2.4",
     "axiosist": "^0.3.0",
     "c8": "^7.12.0",
-    "eslint": "^7.11.0",
+    "eslint": "^9.39.5",
     "eslint-config-airbnb-base": "^15.0.0",
-    "eslint-plugin-import": "^2.14.0",
+    "eslint-plugin-import": "^2.32.0",
     "form-data": "^4.0.0",
     "lodash.clonedeep": "^4.5.0",
     "source-map-support": "^0.5.21",
     "tsx": "^4.21.0",
     "typescript": "5.4.5",
+    "typescript-eslint": "^8.79.0",
     "vitest": "^3.2.4"
+  },
+  "overrides": {
+    "eslint-config-airbnb-base": {
+      "eslint": "$eslint"
+    }
   }
 }
