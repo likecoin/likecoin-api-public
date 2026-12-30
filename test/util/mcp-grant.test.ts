@@ -53,19 +53,19 @@ describe('MCP OAuth grant', () => {
     vi.useRealTimers();
   });
 
-  it('parseScope 拒絕未知與未啟用的 scope', () => {
+  it('parseScope rejects unknown and disabled scopes', () => {
     expect(parseScope('books:read sales:read')).toEqual(['books:read', 'sales:read']);
     expect(() => parseScope('books:publish')).toThrow('INVALID_SCOPE');
     expect(() => parseScope('write:nftbook')).toThrow('INVALID_SCOPE');
     expect(() => parseScope(undefined)).toThrow('INVALID_SCOPE');
   });
 
-  it('未開通 MCP 的錢包不能取得授權碼', async () => {
+  it('refuses an authorization code for a wallet without MCP enabled', async () => {
     await expect(createAuthorizationCode({ ...base, wallet: WALLET_NOT_ENABLED }))
       .rejects.toThrow('MCP_NOT_ENABLED');
   });
 
-  it('兌換授權碼後 access token 可用', async () => {
+  it('issues a usable access token when a code is exchanged', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     expect(tokens.expires_in).toBe(3600);
     expect(tokens.scope).toBe('books:read');
@@ -73,7 +73,7 @@ describe('MCP OAuth grant', () => {
       .toMatchObject({ wallet: WALLET_A, scopes: ['books:read'] });
   });
 
-  it('code_verifier、redirect_uri、client_id、resource 任何一項不符都拒絕', async () => {
+  it('rejects a mismatched code_verifier, redirect_uri, client_id or resource', async () => {
     for (const over of [
       { codeVerifier: 'wrong' }, { redirectUri: 'https://evil.example/cb' },
       { clientId: 'https://other.example/meta.json' }, { resource: 'https://other.example/mcp' },
@@ -83,21 +83,21 @@ describe('MCP OAuth grant', () => {
     }
   });
 
-  it('授權碼重用會失敗並撤銷已發出的授權', async () => {
+  it('fails a replayed code and revokes the grant it issued', async () => {
     const code = await createAuthorizationCode(base);
     const tokens = await exchange(code);
     await expect(exchange(code)).rejects.toThrow('INVALID_GRANT');
     expect(await verifyAccessToken(tokens.access_token)).toBeNull();
   });
 
-  it('授權碼 60 秒後失效', async () => {
+  it('expires an authorization code after 60 seconds', async () => {
     vi.useFakeTimers();
     const code = await createAuthorizationCode(base);
     vi.advanceTimersByTime(61_000);
     await expect(exchange(code)).rejects.toThrow('INVALID_GRANT');
   });
 
-  it('refresh 會輪換，舊 refresh token 重用即撤銷整個授權', async () => {
+  it('rotates on refresh and revokes the grant when an old refresh token is reused', async () => {
     const first = await exchange(await createAuthorizationCode(base));
     const second = await refreshGrant({
       refreshToken: first.refresh_token, clientId: base.clientId,
@@ -112,7 +112,7 @@ describe('MCP OAuth grant', () => {
     refreshToken, clientId: base.clientId,
   });
 
-  it('輪換超過 5 次之前的 refresh token 重用同樣撤銷授權', async () => {
+  it('revokes the grant when a refresh token more than 5 rotations old is reused', async () => {
     const first = await exchange(await createAuthorizationCode(base));
     let latest = first;
     for (let i = 0; i < 7; i += 1) {
@@ -123,7 +123,7 @@ describe('MCP OAuth grant', () => {
     expect(await verifyAccessToken(latest.access_token)).toBeNull();
   });
 
-  it('從未發出過的 refresh secret 只拒絕，不撤銷授權', async () => {
+  it('rejects a refresh secret never issued without revoking the grant', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     const [grantId] = tokens.refresh_token.split('.');
     const [, secret] = tokens.refresh_token.split('.');
@@ -140,14 +140,14 @@ describe('MCP OAuth grant', () => {
     await expect(refresh(tokens.refresh_token)).resolves.toHaveProperty('access_token');
   });
 
-  it('授權後關閉 MCP 即不能 refresh', async () => {
+  it('refuses to refresh once MCP is disabled for the wallet', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
     await expect(refresh(tokens.refresh_token))
       .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
   });
 
-  it('建立授權碼後關閉 MCP 即不能兌換，也不建立授權', async () => {
+  it('refuses to exchange a code once MCP is disabled, and creates no grant', async () => {
     const code = await createAuthorizationCode(base);
     await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
     await expect(exchange(code))
@@ -155,7 +155,7 @@ describe('MCP OAuth grant', () => {
     expect((await oauthGrantCollection.get()).size).toBe(0);
   });
 
-  it('兌換與 refresh 在 transaction 內讀取 MCP 開關，並行停用會令 transaction 重試', async () => {
+  it('reads the MCP flag inside the exchange and refresh transactions, so a concurrent disable retries them', async () => {
     const reads: unknown[] = [];
     const { runTransaction } = db;
     const spy = vi.spyOn(db, 'runTransaction').mockImplementation((update: any) => (
@@ -176,7 +176,7 @@ describe('MCP OAuth grant', () => {
     spy.mockRestore();
   });
 
-  it('授權碼與授權紀錄帶有供 TTL 使用的 expireAt', async () => {
+  it('stores an expireAt for TTL on codes and grants', async () => {
     vi.useFakeTimers();
     const day = 24 * 60 * 60 * 1000;
     const createdAt = Date.now();
@@ -196,7 +196,7 @@ describe('MCP OAuth grant', () => {
     expect(await grantExpireAt()).toBe(createdAt + 91 * day);
   });
 
-  it('access token 與 refresh token 都可以用來撤銷授權', async () => {
+  it('revokes a grant by its access token or its refresh token', async () => {
     for (const key of ['access_token', 'refresh_token'] as const) {
       // eslint-disable-next-line no-await-in-loop
       const tokens = await exchange(await createAuthorizationCode(base));
@@ -209,7 +209,7 @@ describe('MCP OAuth grant', () => {
     }
   });
 
-  it('輪換後用舊的 refresh token 撤銷，仍會撤銷整個授權', async () => {
+  it('revokes a grant by a rotated-out refresh token', async () => {
     const first = await exchange(await createAuthorizationCode(base));
     const second = await refresh(first.refresh_token);
     await revokeToken(first.refresh_token);
@@ -217,13 +217,13 @@ describe('MCP OAuth grant', () => {
     await expect(refresh(second.refresh_token)).rejects.toThrow('INVALID_GRANT');
   });
 
-  it('授權後關閉 MCP，已發出的 access token 即時失效', async () => {
+  it('invalidates issued access tokens as soon as MCP is disabled', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
     expect(await verifyAccessToken(tokens.access_token)).toBeNull();
   });
 
-  it('撤銷未知的 token 不丟錯，也不影響授權', async () => {
+  it('ignores revocation of an unknown token without throwing', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     const [grantId] = tokens.access_token.split('.');
     for (const t of ['', 'abc', `${grantId}.garbage`, `${crypto.randomUUID()}.garbage`]) {
@@ -233,14 +233,14 @@ describe('MCP OAuth grant', () => {
     expect(await verifyAccessToken(tokens.access_token)).not.toBeNull();
   });
 
-  it('refresh token 過期的授權不再列出', async () => {
+  it('does not list a grant whose refresh token has expired', async () => {
     vi.useFakeTimers();
     await exchange(await createAuthorizationCode(base));
     vi.advanceTimersByTime(90 * 24 * 60 * 60 * 1000 + 1);
     expect(await listGrants(WALLET_A)).toEqual([]);
   });
 
-  it('寫入 lastUsedAt 失敗不影響驗證', async () => {
+  it('still verifies a token when writing lastUsedAt fails', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     const [grantId] = tokens.access_token.split('.');
     const ref = oauthGrantCollection.doc(grantId);
@@ -251,7 +251,7 @@ describe('MCP OAuth grant', () => {
     spy.mockRestore();
   });
 
-  it('再次撤銷不覆寫原有的 revokedAt', async () => {
+  it('keeps the original revokedAt when revoked again', async () => {
     vi.useFakeTimers();
     const code = await createAuthorizationCode(base);
     const tokens = await exchange(code);
@@ -265,14 +265,14 @@ describe('MCP OAuth grant', () => {
     expect(await revokedAt()).toBe(first);
   });
 
-  it('access token 3600 秒後失效', async () => {
+  it('expires an access token after 3600 seconds', async () => {
     vi.useFakeTimers();
     const tokens = await exchange(await createAuthorizationCode(base));
     vi.advanceTimersByTime(3_601_000);
     expect(await verifyAccessToken(tokens.access_token)).toBeNull();
   });
 
-  it('撤銷後 access token 即時失效，且只有擁有者可以撤銷', async () => {
+  it('invalidates the access token on revocation, which only the owner may do', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
     const [grant] = await listGrants(WALLET_A);
     await expect(revokeGrant(WALLET_B, grant.id)).rejects.toThrow('GRANT_NOT_FOUND');
@@ -281,14 +281,14 @@ describe('MCP OAuth grant', () => {
     expect(await listGrants(WALLET_A)).toEqual([]);
   });
 
-  it('格式不對或不存在的 token 回 null，不丟錯', async () => {
+  it('returns null for a malformed or unknown token without throwing', async () => {
     for (const t of ['', 'abc', 'nope.nope', 'a.b.c']) {
       // eslint-disable-next-line no-await-in-loop
       expect(await verifyAccessToken(t)).toBeNull();
     }
   });
 
-  it('發給其他 resource 的 token 回 null', async () => {
+  it('returns null for a token issued for another resource', async () => {
     const resource = 'https://other.example/mcp';
     const code = await createAuthorizationCode({ ...base, resource });
     const tokens = await exchange(code, { resource });
