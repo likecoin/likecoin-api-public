@@ -78,6 +78,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^24",
     "@types/sharp": "^0.31.0",
+    "@typescript-eslint/parser": "^8.79.0",
     "@vitest/coverage-v8": "^3.2.4",
     "@vitest/ui": "^3.2.4",
     "axiosist": "^0.3.0",
