@@ -47,7 +47,6 @@ const exchange = (code: string, over = {}) => exchangeAuthorizationCode({
 describe('MCP OAuth grant', () => {
   beforeEach(async () => {
     await likeNFTBookUserCollection.doc(WALLET_A).set({ isMcpBlocked: false });
-    await likeNFTBookUserCollection.doc(WALLET_B).set({ isMcpBlocked: false });
   });
 
   afterEach(() => {
