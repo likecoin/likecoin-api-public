@@ -1,6 +1,6 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 import { FlatCompat } from '@eslint/eslintrc';
-import acrocase from 'eslint-plugin-acrocase';
+import acrocase from '@nwingt/acrocase';
 import tseslint from 'typescript-eslint';
 
 // airbnb-base only ships an eslintrc config, so it is loaded through FlatCompat.
