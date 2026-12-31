@@ -20,7 +20,7 @@ vi.mock('../../src/util/gcloudStorage', () => ({
   isEbookTierBucketEnabled: () => true,
   getEbookTierBucket: () => new Storage({ apiEndpoint: gcs.endpoint, projectId: 'test', apiKey: 'test' })
     .bucket('staging-test'),
-  getTierUploadSignedUrl: async () => 'https://example.invalid/signed',
+  getTierUploadSignedURL: async () => 'https://example.invalid/signed',
 }));
 
 const { getStagedReadStream, getStagedHashingReadStream } = await import('../../src/util/api/arweave/ingest');

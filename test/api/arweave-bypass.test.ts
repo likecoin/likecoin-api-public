@@ -40,7 +40,7 @@ vi.mock('../../src/util/api/arweave/ingest', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/util/api/arweave/ingest')>();
   return {
     ...actual,
-    getStagedUploadSignedUrl: async () => 'https://upload.example/staged',
+    getStagedUploadSignedURL: async () => 'https://upload.example/staged',
     verifyStagedObject: async () => ({ computedSHA256: FILE_SHA256, generation: '1' }),
     promoteStagedObject: async (txHash: string) => txHash,
     deleteStagedObject: async () => undefined,

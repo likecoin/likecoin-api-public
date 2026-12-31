@@ -65,7 +65,7 @@ import {
   BookOrdersResponseSchema,
   BookPurchaseMessagesResponseSchema,
 } from '../../../util/api/likernft/book/schemas';
-import { getIpCountryFromRequest } from '../../../util/misc';
+import { getIPCountryFromRequest } from '../../../util/misc';
 
 const router = Router();
 
@@ -177,8 +177,8 @@ router.post('/cart/new', jwtOptionalAuth('read:nftbook'), checkoutRateLimit, val
     } = req.body;
 
     const referrer = inputReferrer;
-    const clientIp = req.headers['x-real-ip'] as string || req.ip;
-    const ipCountry = getIpCountryFromRequest(req);
+    const clientIP = req.headers['x-real-ip'] as string || req.ip;
+    const ipCountry = getIPCountryFromRequest(req);
     const userAgent = req.get('User-Agent');
     const {
       url,
@@ -211,7 +211,7 @@ router.post('/cart/new', jwtOptionalAuth('read:nftbook'), checkoutRateLimit, val
       },
       referrer,
       userAgent,
-      clientIp,
+      clientIp: clientIP,
       ipCountry,
       cancelUrl: getBook3CartURL({
         type: 'book',
@@ -260,7 +260,7 @@ router.post('/cart/new', jwtOptionalAuth('read:nftbook'), checkoutRateLimit, val
           quantity: item.quantity,
         })),
         userAgent,
-        clientIp,
+        clientIp: clientIP,
         value: priceInDecimal / 100,
         currency: 'USD',
         paymentId,
@@ -309,8 +309,8 @@ router.get(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbo
     const quantity = parseInt(inputQuantity as string, 10) || 1;
     const httpMethod = 'GET';
     const referrer = (inputReferrer || req.get('Referrer')) as string;
-    const clientIp = req.headers['x-real-ip'] as string || req.ip;
-    const ipCountry = getIpCountryFromRequest(req);
+    const clientIP = req.headers['x-real-ip'] as string || req.ip;
+    const ipCountry = getIPCountryFromRequest(req);
     const userAgent = req.get('User-Agent');
     const customPriceInDecimal = parseInt(inputCustomPriceInDecimal as string, 10) || undefined;
 
@@ -354,7 +354,7 @@ router.get(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbo
       likeWallet: req.user?.likeWallet,
       evmWallet: req.user?.evmWallet,
       from,
-      clientIp,
+      clientIp: clientIP,
       ipCountry,
       referrer,
       utm: {
@@ -409,7 +409,7 @@ router.get(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftbo
     await logServerEvents('InitiateCheckout', {
       items: [{ productId: classId, priceIndex, quantity }],
       userAgent,
-      clientIp,
+      clientIp: clientIP,
       value: priceInDecimal / 100,
       currency: 'USD',
       paymentId,
@@ -467,8 +467,8 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftb
 
     const httpMethod = 'POST';
     const referrer = inputReferrer;
-    const clientIp = req.headers['x-real-ip'] as string || req.ip;
-    const ipCountry = getIpCountryFromRequest(req);
+    const clientIP = req.headers['x-real-ip'] as string || req.ip;
+    const ipCountry = getIPCountryFromRequest(req);
     const userAgent = req.get('User-Agent');
     const {
       url,
@@ -508,7 +508,7 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftb
       },
       httpMethod,
       userAgent,
-      clientIp,
+      clientIp: clientIP,
       ipCountry,
       cancelUrl: getBook3NFTClassPageURL({
         classId,
@@ -557,7 +557,7 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtOptionalAuth('read:nftb
       email,
       items: [{ productId: classId, priceIndex, quantity }],
       userAgent,
-      clientIp,
+      clientIp: clientIP,
       value: priceInDecimal / 100,
       currency: 'USD',
       paymentId,

@@ -78,9 +78,9 @@ export function formatUserCivicLikerProperies(
     handle: getUserHandle(id, data),
     avatar: '',
   };
-  let avatarUrl = `https://${API_EXTERNAL_HOSTNAME}/users/id/${id}/avatar?size=${DEFAULT_AVATAR_SIZE}`;
-  if (avatarHash) avatarUrl += `&hash=${avatarHash}`;
-  payload.avatar = avatarUrl;
+  let avatarURL = `https://${API_EXTERNAL_HOSTNAME}/users/id/${id}/avatar?size=${DEFAULT_AVATAR_SIZE}`;
+  if (avatarHash) avatarURL += `&hash=${avatarHash}`;
+  payload.avatar = avatarURL;
 
   if (civicLiker) {
     const {

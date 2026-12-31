@@ -82,9 +82,9 @@ export function verifyCosmosSignInPayload({
 }) {
   const signatureBinary = Buffer.from(signature, 'base64');
   const publicKeyBinary = Buffer.from(publicKey, 'base64');
-  const msgSha256 = createHash('sha256');
-  msgSha256.update(message);
-  const msgHash = msgSha256.digest();
+  const msgSHA256 = createHash('sha256');
+  msgSHA256.update(message);
+  const msgHash = msgSHA256.digest();
   const { cosmosAddress, likeAddress } = publicKeyBinaryToAddresses(publicKeyBinary);
   const valid = secp256k1.ecdsaVerify(signatureBinary, msgHash, publicKeyBinary)
     && (cosmosAddress === inputWallet || likeAddress === inputWallet);

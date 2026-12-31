@@ -6,7 +6,7 @@ import { API_EXTERNAL_HOSTNAME, NFT_GEM_COLOR } from '../../../constant';
 import { likeNFTCollection } from '../../firebase';
 import { getISCNPrefixDocName } from '.';
 import { getNFTISCNData, getNFTClassDataById } from '../../cosmos/nft';
-import { escapeHtml } from '../../misc';
+import { escapeHTML } from '../../misc';
 import { ValidationError } from '../../ValidationError';
 
 // The chain image is the only remote tier left, so bound it: a hung gateway
@@ -25,7 +25,7 @@ async function addTextOnImage(text, color) {
       <style>
       .title { fill: ${color}; font-size: 100px; font-weight: bold;}
       </style>
-      <text x="50%" y="55%" text-anchor="middle" class="title">${escapeHtml(text)}</text>
+      <text x="50%" y="55%" text-anchor="middle" class="title">${escapeHTML(text)}</text>
     </svg>
     `;
   return Buffer.from(svgImage);

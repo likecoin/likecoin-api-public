@@ -1,5 +1,6 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 import { FlatCompat } from '@eslint/eslintrc';
+import acrocase from '@nwingt/acrocase';
 import tseslint from 'typescript-eslint';
 
 // airbnb-base only ships an eslintrc config, so it is loaded through FlatCompat.
@@ -13,6 +14,7 @@ export default defineConfig(
       ...compat.extends('airbnb-base'),
       ...tseslint.configs.recommended,
     ],
+    plugins: { acrocase },
     settings: {
       'import/parsers': {
         '@typescript-eslint/parser': ['.ts', '.tsx'],
@@ -24,6 +26,15 @@ export default defineConfig(
       },
     },
     rules: {
+      // Property names are skipped: many are API and Firestore fields
+      // that cannot change.
+      'acrocase/acrocase': [
+        'error',
+        {
+          acronyms: ['DID', 'EPUB', 'EVM', 'ISCN', 'NFT', 'TTS', 'UTM'],
+          properties: 'never',
+        },
+      ],
       'import/extensions': [
         'error',
         'ignorePackages',

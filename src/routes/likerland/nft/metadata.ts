@@ -104,11 +104,11 @@ async function getNFTClassAndISCNMetadata(classId) {
 
   const [iscnData, apiMetadata] = await Promise.all(promises);
 
-  const hasApiMetadata = !!apiMetadata && typeof apiMetadata === 'object'
+  const hasAPIMetadata = !!apiMetadata && typeof apiMetadata === 'object'
     && !Array.isArray(apiMetadata)
     && apiMetadata !== null;
 
-  const classData = hasApiMetadata
+  const classData = hasAPIMetadata
     ? { ...chainMetadata, ...apiMetadata }
     : chainMetadata;
   const iscnOwner = iscnData?.owner;

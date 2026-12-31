@@ -162,7 +162,7 @@ describe('POST /plus/reading/usage', () => {
       id: 'flip-1', readerWallet: READER, classId, readingTimeMs: 600, ttsTimeMs: 0, occurredAt,
     }, AUTH_HEADER);
 
-    // Publisher delists mid-day (a merge write, as updateNftBookInfo does); the next
+    // Publisher delists mid-day (a merge write, as updateNFTBookInfo does); the next
     // heartbeat then merges into the same rollup.
     await likeNFTBookCollection.doc(classId).set({ isPlusReadingEnabled: false }, { merge: true });
     await post({

@@ -5,15 +5,15 @@ import type { ParamsDictionary } from 'express-serve-static-core';
 import multer from 'multer';
 import {
   formatPriceInfo,
-  getNftBookInfo,
+  getNFTBookInfo,
   getTimestampNextKey,
   listLatestNFTBookInfo,
   listFilteredNFTBookInfo,
   listNFTBookInfoByISBN,
   listPopularNFTBookInfo,
-  listNftBookInfoByModeratorWallet,
-  newNftBookInfo,
-  updateNftBookInfo,
+  listNFTBookInfoByModeratorWallet,
+  newNFTBookInfo,
+  updateNFTBookInfo,
   getLocalizedTextWithFallback,
   createStripeProductFromNFTBookPrice,
   checkIsAuthorized,
@@ -128,7 +128,7 @@ import {
   getStripeCurrencyOptionsFromNFTBookPrice,
 } from '../../../util/pricing';
 import { cacheBookFilesFromNFTClassMetadata } from '../../../util/api/likernft/book/cache';
-import getListingNotificationFileUrl from '../../../util/api/likernft/book/notificationFileUrl';
+import getListingNotificationFileURL from '../../../util/api/likernft/book/notificationFileUrl';
 import { getMetaProductCatalogItems, formatMetaProductCatalogCSV } from '../../../util/api/likernft/book/metaCatalog';
 import { getStripeFeedItems, formatStripeFeedCSV } from '../../../util/api/likernft/book/stripeCatalog';
 import { normalizeClassIdParam } from '../../../middleware/likernft';
@@ -452,7 +452,7 @@ router.get('/list/genre/counts', validateQuery(BookGenreCountQuerySchema), async
 router.get('/list/moderated', jwtAuth('read:nftbook'), validateQuery(BookListModeratedQuerySchema), async (req: QueryRequest<BookListModeratedQuery>, res, next) => {
   try {
     const { chain, limit, key } = req.query;
-    const { list: moderatedBookInfos, nextKey } = await listNftBookInfoByModeratorWallet(
+    const { list: moderatedBookInfos, nextKey } = await listNFTBookInfoByModeratorWallet(
       req.user.wallet,
       { chain, limit, key },
     );
@@ -583,7 +583,7 @@ router.get(['/:classId', '/class/:classId'], jwtOptionalAuth('read:nftbook'), va
     const { classId } = req.params as Record<string, string>;
     let bookInfo;
     try {
-      bookInfo = await getNftBookInfo(classId);
+      bookInfo = await getNFTBookInfo(classId);
     } catch (err) {
       if ((err as Error).message !== 'CLASS_ID_NOT_FOUND') throw err;
     }
@@ -611,7 +611,7 @@ router.get(['/:classId/price/:priceIndex', '/class/:classId/price/:priceIndex'],
   try {
     const { classId, priceIndex: priceIndexString } = req.params as Record<string, string>;
     const priceIndex = Number(priceIndexString);
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
     const {
       prices = [],
       ownerWallet,
@@ -643,7 +643,7 @@ router.post(['/:classId/price/:priceIndex', '/class/:classId/price/:priceIndex']
     const priceIndex = Number(priceIndexString);
     const { price } = req.body;
 
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
     const {
       ownerWallet,
       moderatorWallets = [],
@@ -684,7 +684,7 @@ router.post(['/:classId/price/:priceIndex', '/class/:classId/price/:priceIndex']
       || !!enableSignatureImage
       || !!signedMessageText
       || prices.some((p) => !p.isAutoDeliver);
-    await updateNftBookInfo(
+    await updateNFTBookInfo(
       classId,
       { prices, enableCustomMessagePage },
     );
@@ -714,7 +714,7 @@ router.put(['/:classId/price/:priceIndex', '/class/:classId/price/:priceIndex'],
     const { price } = req.body;
 
     const priceIndex = Number(priceIndexString);
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
     const {
       prices = [],
       name,
@@ -784,7 +784,7 @@ router.put(['/:classId/price/:priceIndex', '/class/:classId/price/:priceIndex'],
       || !!enableSignatureImage
       || !!signedMessageText
       || prices.some((p) => !p.isAutoDeliver);
-    await updateNftBookInfo(
+    await updateNFTBookInfo(
       classId,
       { prices, enableCustomMessagePage },
     );
@@ -811,7 +811,7 @@ router.put(['/:classId/price/:priceIndex', '/class/:classId/price/:priceIndex'],
 router.put(['/:classId/price/:priceIndex/order', '/class/:classId/price/:priceIndex/order'], jwtAuth('write:nftbook'), validateParams(BookClassIdPriceIndexParamsSchema), validateBody(PriceReorderBodySchema), async (req, res, next) => {
   try {
     const { classId } = req.params as Record<string, string>;
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
 
     const priceIndex = Number(req.params.priceIndex);
     const {
@@ -846,7 +846,7 @@ router.put(['/:classId/price/:priceIndex/order', '/class/:classId/price/:priceIn
       };
     });
 
-    await updateNftBookInfo(classId, { prices: reorderedPrices });
+    await updateNFTBookInfo(classId, { prices: reorderedPrices });
 
     publisher.publish(PUBSUB_TOPIC_MISC, req, {
       logType: 'BookNFTPriceReorder',
@@ -866,7 +866,7 @@ router.put(['/:classId/price/:priceIndex/order', '/class/:classId/price/:priceIn
 router.post('/class/:classId/refresh', jwtAuth('write:nftbook'), validateParams(BookClassIdParamsSchema), async (req, res, next) => {
   try {
     const { classId } = req.params as Record<string, string>;
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
     const {
       ownerWallet,
       moderatorWallets = [],
@@ -968,7 +968,7 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtAuth('write:nftbook'), 
       review,
       // The stored flag, not the request's: the AI review may have force-set it.
       isAdultOnly: effectiveIsAdultOnly,
-    } = await newNftBookInfo(classId, {
+    } = await newNFTBookInfo(classId, {
       iscnIdPrefix: metadata.iscnIdPrefix,
       ownerWallet,
       successUrl,
@@ -1015,7 +1015,7 @@ router.post(['/:classId/new', '/class/:classId/new'], jwtAuth('write:nftbook'), 
     const { potentialAction, contentFingerprints } = metadata as any;
     const targets = potentialAction?.target || [];
     const fileRecords = (await Promise.all(targets.map(async (t) => {
-      const url = await getListingNotificationFileUrl(t.url || '');
+      const url = await getListingNotificationFileURL(t.url || '');
       return {
         url,
         name: t.name,
@@ -1149,7 +1149,7 @@ async function createMerchListing(classId: string, req: Request) {
   // Merch is always fulfilled by hand; auto-deliver would try to mint.
   const merchPrices = prices.map((p: NFTBookPrice) => ({ ...p, isAutoDeliver: false }));
 
-  const { isAutoApproved } = await newNftBookInfo(classId, {
+  const { isAutoApproved } = await newNFTBookInfo(classId, {
     ownerWallet,
     successUrl,
     cancelUrl,
@@ -1234,7 +1234,7 @@ router.post(['/:classId/settings', '/class/:classId/settings'], jwtAuth('write:n
     const merchFields = {
       name, description, thumbnailUrl, image, promotionalImages, maxQuantityPerOrder,
     };
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
     const {
       ownerWallet,
       moderatorWallets: existingModeratorWallets = [],
@@ -1255,7 +1255,7 @@ router.post(['/:classId/settings', '/class/:classId/settings'], jwtAuth('write:n
     if (connectedWallets) await validateConnectedWallets(connectedWallets);
     const {
       restrictedTerritories: restrictedTerritoriesUpdate,
-    } = await updateNftBookInfo(classId, {
+    } = await updateNFTBookInfo(classId, {
       moderatorWallets,
       connectedWallets,
       mustClaimToView,
@@ -1360,7 +1360,7 @@ router.post(
   async (req, res, next) => {
     try {
       const { classId } = req.params as Record<string, string>;
-      const bookInfo = await getNftBookInfo(classId);
+      const bookInfo = await getNFTBookInfo(classId);
       const {
         ownerWallet,
         moderatorWallets = [],
@@ -1399,7 +1399,7 @@ router.post(
         signedTextToSave = signedMessageText;
       }
 
-      await updateNftBookInfo(classId, {
+      await updateNFTBookInfo(classId, {
         enableSignatureImage,
         signedMessageText: signedTextToSave,
         enableCustomMessagePage: enableSignatureImage || !!signedMessageText,

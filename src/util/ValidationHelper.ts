@@ -682,7 +682,7 @@ export function filterNFTBookListingInfo(
   // Read `inputPrices`: the filtered copy matches only while it keeps every edition.
   const shouldMaskReaderFlags = !isOwner
     && isBookWithdrawnFromReaders({ prices: inputPrices, isApprovedForSale });
-  const productImageUrl = thumbnailUrl ? parseImageURLFromMetadata(thumbnailUrl) : undefined;
+  const productImageURL = thumbnailUrl ? parseImageURLFromMetadata(thumbnailUrl) : undefined;
   const payload: NFTBookListingInfoFiltered = {
     id,
     classId: id,
@@ -726,8 +726,8 @@ export function filterNFTBookListingInfo(
     reviewURL,
     keywords,
     thumbnailUrl,
-    productImageUrl,
-    thumbnails: productImageUrl ? getImageThumbnails(productImageUrl) : undefined,
+    productImageUrl: productImageURL,
+    thumbnails: productImageURL ? getImageThumbnails(productImageURL) : undefined,
     author,
     usageInfo,
     isbn,

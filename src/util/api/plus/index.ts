@@ -1340,7 +1340,7 @@ function buildPlusCheckoutSessionPayload({
     gadClickId,
     gadSource,
   };
-  const successUrl = getPlusSuccessPageURL({
+  const successURL = getPlusSuccessPageURL({
     period,
     tier,
     priceId,
@@ -1360,10 +1360,10 @@ function buildPlusCheckoutSessionPayload({
   };
   if (uiMode === 'embedded') {
     payload.ui_mode = 'embedded_page';
-    payload.return_url = successUrl;
+    payload.return_url = successURL;
     payload.redirect_on_completion = 'if_required';
   } else {
-    payload.success_url = successUrl;
+    payload.success_url = successURL;
     payload.cancel_url = getPlusPageURL(urlTrackingParams);
   }
   if (discounts.length) {

@@ -1328,10 +1328,10 @@ describe('Plus RevenueCat webhook', () => {
 
   it('exposes the canonical app_user_id via GET /config', async () => {
     // No JWT → expect auth rejection rather than a 200 payload.
-    const noJwt = await axiosist
+    const noJWT = await axiosist
       .get('/api/plus/revenuecat/config')
       .catch((err) => (err as any).response);
-    expect(noJwt.status).toBe(401);
+    expect(noJWT.status).toBe(401);
 
     // With a valid JWT, returns the caller's user id and configured entitlement.
     const token = jwtSign({ user: 'testing' });

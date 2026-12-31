@@ -147,13 +147,13 @@ export async function getNFTClassDataById(classId, { skipCache = false }: {
     abi: LIKE_NFT_CLASS_ABI,
     functionName: 'contractURI',
   }) as string;
-  const dataUriPattern = /^data:application\/json(?:; ?charset=utf-8|; ?utf8)?(;base64)?,/i;
-  const match = dataString.match(dataUriPattern);
+  const dataURIPattern = /^data:application\/json(?:; ?charset=utf-8|; ?utf8)?(;base64)?,/i;
+  const match = dataString.match(dataURIPattern);
   if (!match) {
     throw new Error('Invalid data');
   }
   const isBase64 = !!match[1];
-  dataString = dataString.replace(dataUriPattern, '');
+  dataString = dataString.replace(dataURIPattern, '');
   if (isBase64) {
     dataString = Buffer.from(dataString, 'base64').toString('utf-8');
   }

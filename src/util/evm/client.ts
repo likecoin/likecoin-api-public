@@ -42,10 +42,10 @@ export const evmChain = IS_TESTNET ? baseSepoliaWithFee : baseWithFee;
 
 export function getEVMClient(): PublicClient<HttpTransport, Chain, undefined> {
   if (!client) {
-    const rpcUrl = config.EVM_RPC_ENDPOINT_OVERRIDE || undefined;
+    const rpcURL = config.EVM_RPC_ENDPOINT_OVERRIDE || undefined;
     client = createPublicClient({
       chain: evmChain,
-      transport: http(rpcUrl),
+      transport: http(rpcURL),
     }) as PublicClient<HttpTransport, Chain, undefined>;
   }
   return client;

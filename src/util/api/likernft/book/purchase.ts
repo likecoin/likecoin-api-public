@@ -1053,7 +1053,7 @@ export async function claimNFTBook(
 
   let txHash = '';
   if (isAutoDeliver) {
-    const msgSendNftIds = nftIds || [nftId];
+    const msgSendNFTIds = nftIds || [nftId];
     try {
       const [metadata, fromTokenId] = await Promise.all([
         getNFTClassDataById(classId),
@@ -1069,7 +1069,7 @@ export async function claimNFTBook(
           name: metadata?.name as string | undefined,
           attributes: metadata?.attributes,
         },
-        { count: msgSendNftIds.length, memo: autoMemo, fromTokenId },
+        { count: msgSendNFTIds.length, memo: autoMemo, fromTokenId },
       );
     } catch (autoDeliverErr) {
       await docRef.update({
@@ -1092,7 +1092,7 @@ export async function claimNFTBook(
         isAutoDeliver,
       }, t);
       // only update nft status if nftId is not placeholder (0)
-      msgSendNftIds.filter((id) => !!id).forEach((id) => {
+      msgSendNFTIds.filter((id) => !!id).forEach((id) => {
         t.update(bookRef.collection('nft').doc(id), {
           ownerWallet: wallet,
           isProcessing: false,

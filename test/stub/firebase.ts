@@ -65,14 +65,14 @@ interface StubData {
 }
 
 let userData: StubData[] = [];
-let likerNftData: StubData[] = [];
+let likerNFTData: StubData[] = [];
 // Not JSON-backed: seeded per-test. Kept as stable references (mutated in place on reset, see
 // resetTestData) so `dbData` and their collections never lose the binding. `txData`,
-// `likeNftBookData` and `likeNftBookUserData` are in `dbData` so collectionGroup() reaches
+// `likeNFTBookData` and `likeNFTBookUserData` are in `dbData` so collectionGroup() reaches
 // their subcollections (e.g. plusUsage, plusReadingPayouts).
 const txData: StubData[] = [];
-const likeNftBookData: StubData[] = [];
-const likeNftBookUserData: StubData[] = [];
+const likeNFTBookData: StubData[] = [];
+const likeNFTBookUserData: StubData[] = [];
 const configData: StubData[] = [];
 const likerIdHandleData: StubData[] = [];
 
@@ -81,7 +81,7 @@ try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
   userData = require('../data/user.json').users || [];
   // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
-  likerNftData = require('../data/likernft.json').likernft || [];
+  likerNFTData = require('../data/likernft.json').likernft || [];
 } catch (e) {
   // Test data files may not exist, that's okay
 }
@@ -92,14 +92,14 @@ export function resetTestData() {
     // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
     userData = require('../data/user.json').users || [];
     // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
-    likerNftData = require('../data/likernft.json').likernft || [];
+    likerNFTData = require('../data/likernft.json').likernft || [];
   } catch (e) {
     // Ignore errors
   }
   // Clear per-test seeded (non-JSON) collections in place — keep the array references intact.
   txData.length = 0;
-  likeNftBookData.length = 0;
-  likeNftBookUserData.length = 0;
+  likeNFTBookData.length = 0;
+  likeNFTBookUserData.length = 0;
   configData.length = 0;
   likerIdHandleData.length = 0;
 }
@@ -378,9 +378,9 @@ function createCollection(data: StubData[]): any {
 const dbData: StubData[][] = [
   userData,
   txData,
-  likerNftData,
-  likeNftBookData,
-  likeNftBookUserData,
+  likerNFTData,
+  likeNFTBookData,
+  likeNFTBookUserData,
 ];
 
 export const userCollection = createCollection(userData) as
@@ -391,15 +391,15 @@ export const configCollection = createCollection(configData) as
   CollectionReference<ConfigData>;
 export const oAuthClientCollection = createCollection([]) as
   CollectionReference<OAuthClientInfo>;
-export const likeNFTCollection = createCollection(likerNftData) as
+export const likeNFTCollection = createCollection(likerNFTData) as
   CollectionReference<LikeNFTISCNData>;
 export const likeNFTBookCartCollection = createCollection([]) as
   CollectionReference<BookPurchaseCartData>;
-export const likeNFTBookCollection = createCollection(likeNftBookData) as
+export const likeNFTBookCollection = createCollection(likeNFTBookData) as
   CollectionReference<NFTBookListingInfo>;
 export const likeNFTBookCMSTagCollection = createCollection([]) as
   CollectionReference<NFTBookCMSTag>;
-export const likeNFTBookUserCollection = createCollection(likeNftBookUserData) as
+export const likeNFTBookUserCollection = createCollection(likeNFTBookUserData) as
   CollectionReference<NFTBookUserData>;
 export const iscnArweaveTxCollection = createCollection([]) as
   CollectionReference<ArweaveTxData>;
@@ -420,7 +420,7 @@ function runTransaction(updateFunc: (transaction: any) => Promise<any>): Promise
   });
 }
 
-function createDb(): Firestore {
+function createDB(): Firestore {
   return {
     runTransaction: (updateFunc: (transaction: any) => Promise<any>) => runTransaction(updateFunc),
     batch: () => {
@@ -552,5 +552,5 @@ function createDb(): Firestore {
   } as unknown as Firestore;
 }
 
-export const db = createDb();
+export const db = createDB();
 export const bucket = {} as ReturnType<Storage['bucket']>;
