@@ -12,6 +12,7 @@ import {
   exchangeAuthorizationCode,
   refreshGrant,
   verifyAccessToken,
+  isMcpAllowed,
   revokeToken,
   listGrants,
   revokeGrant,
@@ -19,7 +20,7 @@ import {
 
 const WALLET_A = '0x1111111111111111111111111111111111111111';
 const WALLET_B = '0x2222222222222222222222222222222222222222';
-const WALLET_NOT_ENABLED = '0x3333333333333333333333333333333333333333';
+const WALLET_NEW = '0x3333333333333333333333333333333333333333';
 const VERIFIER = 'test-code-verifier-0123456789-abcdefghijklmnopq';
 
 const s256 = (verifier: string) => crypto.createHash('sha256').update(verifier).digest('base64url');
@@ -45,8 +46,8 @@ const exchange = (code: string, over = {}) => exchangeAuthorizationCode({
 
 describe('MCP OAuth grant', () => {
   beforeEach(async () => {
-    await likeNFTBookUserCollection.doc(WALLET_A).set({ isMcpEnabled: true });
-    await likeNFTBookUserCollection.doc(WALLET_B).set({ isMcpEnabled: true });
+    await likeNFTBookUserCollection.doc(WALLET_A).set({ isMcpBlocked: false });
+    await likeNFTBookUserCollection.doc(WALLET_B).set({ isMcpBlocked: false });
   });
 
   afterEach(() => {
@@ -60,9 +61,25 @@ describe('MCP OAuth grant', () => {
     expect(() => parseScope(undefined)).toThrow('INVALID_SCOPE');
   });
 
-  it('refuses an authorization code for a wallet without MCP enabled', async () => {
-    await expect(createAuthorizationCode({ ...base, wallet: WALLET_NOT_ENABLED }))
-      .rejects.toThrow('MCP_NOT_ENABLED');
+  it('issues read scopes to a wallet with no book user record', async () => {
+    const tokens = await exchange(await createAuthorizationCode({ ...base, wallet: WALLET_NEW }));
+    expect(await verifyAccessToken(tokens.access_token)).toMatchObject({ wallet: WALLET_NEW });
+  });
+
+  it('refuses an authorization code for a blocked wallet', async () => {
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpBlocked: true });
+    await expect(createAuthorizationCode(base))
+      .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
+  });
+
+  it('allows scopes which write only for an allowlisted wallet', async () => {
+    const write: McpScope[] = ['books:read', 'books:write'];
+    expect(await isMcpAllowed(WALLET_NEW, write)).toBe(false);
+    expect(await isMcpAllowed(WALLET_A, ['books:publish'])).toBe(false);
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpWriteEnabled: true });
+    expect(await isMcpAllowed(WALLET_A, write)).toBe(true);
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpBlocked: true });
+    expect(await isMcpAllowed(WALLET_A, write)).toBe(false);
   });
 
   it('issues a usable access token when a code is exchanged', async () => {
@@ -140,22 +157,22 @@ describe('MCP OAuth grant', () => {
     await expect(refresh(tokens.refresh_token)).resolves.toHaveProperty('access_token');
   });
 
-  it('refuses to refresh once MCP is disabled for the wallet', async () => {
+  it('refuses to refresh once the wallet is blocked', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
-    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpBlocked: true });
     await expect(refresh(tokens.refresh_token))
       .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
   });
 
-  it('refuses to exchange a code once MCP is disabled, and creates no grant', async () => {
+  it('refuses to exchange a code once the wallet is blocked, and creates no grant', async () => {
     const code = await createAuthorizationCode(base);
-    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpBlocked: true });
     await expect(exchange(code))
       .rejects.toMatchObject({ message: 'MCP_NOT_ENABLED', status: 403 });
     expect((await mcpGrantCollection.get()).size).toBe(0);
   });
 
-  it('reads the MCP flag inside the exchange and refresh transactions, so a concurrent disable retries them', async () => {
+  it('reads the MCP flags inside the exchange and refresh transactions, so a concurrent block retries them', async () => {
     const reads: unknown[] = [];
     const { runTransaction } = db;
     const spy = vi.spyOn(db, 'runTransaction').mockImplementation((update: any) => (
@@ -169,10 +186,10 @@ describe('MCP OAuth grant', () => {
       }))
     ));
     const tokens = await exchange(await createAuthorizationCode(base));
-    expect(reads).toContainEqual(expect.objectContaining({ isMcpEnabled: true }));
+    expect(reads).toContainEqual(expect.objectContaining({ isMcpBlocked: false }));
     reads.length = 0;
     await refresh(tokens.refresh_token);
-    expect(reads).toContainEqual(expect.objectContaining({ isMcpEnabled: true }));
+    expect(reads).toContainEqual(expect.objectContaining({ isMcpBlocked: false }));
     spy.mockRestore();
   });
 
@@ -217,9 +234,9 @@ describe('MCP OAuth grant', () => {
     await expect(refresh(second.refresh_token)).rejects.toThrow('INVALID_GRANT');
   });
 
-  it('invalidates issued access tokens as soon as MCP is disabled', async () => {
+  it('invalidates issued access tokens as soon as the wallet is blocked', async () => {
     const tokens = await exchange(await createAuthorizationCode(base));
-    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpEnabled: false });
+    await likeNFTBookUserCollection.doc(WALLET_A).update({ isMcpBlocked: true });
     expect(await verifyAccessToken(tokens.access_token)).toBeNull();
   });
 

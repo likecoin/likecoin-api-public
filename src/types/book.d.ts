@@ -356,7 +356,10 @@ export interface NFTBookUserData {
    *  `calculateItemPrices`. Lives at the user-doc root because channel
    *  commission flows from `from` regardless of `affiliateConfig.active`. */
   isPlusDiscountAllowed?: boolean;
-  isMcpEnabled?: boolean;
+  /** Cuts the wallet off MCP: no new grant, and issued tokens stop working. */
+  isMcpBlocked?: boolean;
+  /** Allowlists the wallet for MCP scopes which write. */
+  isMcpWriteEnabled?: boolean;
   [key: string]: any;
 }
 
