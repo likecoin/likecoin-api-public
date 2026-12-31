@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { Request, Response, NextFunction } from 'express';
 import { ValidationError } from '../util/ValidationError';
+import { isBodyParserError, sanitizeError } from '../util/sanitizeError';
 
 export default function errorHandler(
   err: unknown,
@@ -8,6 +9,7 @@ export default function errorHandler(
   res: Response,
   next: NextFunction,
 ): void {
+  const { message, stack, details } = sanitizeError(err);
   if (err instanceof ValidationError) {
     if (err.status !== 404) {
       // eslint-disable-next-line no-console
@@ -20,17 +22,26 @@ export default function errorHandler(
     // eslint-disable-next-line no-console
     console.error(JSON.stringify({
       path: req.path,
-      message: err,
-      stack: (err as Error).stack,
+      message,
+      stack,
+      ...details,
+    }));
+  } else if (isBodyParserError(err)) {
+    // eslint-disable-next-line no-console
+    console.error(JSON.stringify({
+      path: req.path,
+      type: err.type,
+      status: err.status,
     }));
   } else {
     // eslint-disable-next-line no-console
     console.error(`Path: ${req.path}`);
     // eslint-disable-next-line no-console
-    console.error(err);
+    console.error('%s', stack, details);
   }
   if (res.headersSent) {
-    next(err);
+    // Express prints the stack of the error it receives.
+    next({ stack });
   } else {
     res.set('Content-Type', 'text/plain');
     if (err instanceof ValidationError) {
