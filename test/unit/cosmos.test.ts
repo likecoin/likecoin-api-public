@@ -218,9 +218,9 @@ describe('Cosmos Utility Unit Tests', () => {
       const publicKeyArr = secp256k1.publicKeyCreate(privateKey, true);
       const publicKey = Buffer.from(publicKeyArr);
       const message = 'test message';
-      const messageSha256 = createHash('sha256');
-      messageSha256.update(message);
-      const msgHash = messageSha256.digest();
+      const messageSHA256 = createHash('sha256');
+      messageSHA256.update(message);
+      const msgHash = messageSHA256.digest();
       const { signature: signatureArr } = secp256k1.ecdsaSign(msgHash, privateKey);
       const signature = Buffer.from(signatureArr);
 
@@ -286,9 +286,9 @@ describe('Cosmos Utility Unit Tests', () => {
       const publicKeyArr = secp256k1.publicKeyCreate(privateKey, true);
       const publicKey = Buffer.from(publicKeyArr);
       const message = 'test message';
-      const messageSha256 = createHash('sha256');
-      messageSha256.update(message);
-      const msgHash = messageSha256.digest();
+      const messageSHA256 = createHash('sha256');
+      messageSHA256.update(message);
+      const msgHash = messageSHA256.digest();
       const { signature: signatureArr } = secp256k1.ecdsaSign(msgHash, privateKey);
       const signature = Buffer.from(signatureArr);
 
@@ -306,9 +306,9 @@ describe('Cosmos Utility Unit Tests', () => {
       const publicKey = Buffer.from(publicKeyArr);
       const message = 'test message';
       const wrongMessage = 'wrong message';
-      const messageSha256 = createHash('sha256');
-      messageSha256.update(message);
-      const msgHash = messageSha256.digest();
+      const messageSHA256 = createHash('sha256');
+      messageSHA256.update(message);
+      const msgHash = messageSHA256.digest();
       const { signature: signatureArr } = secp256k1.ecdsaSign(msgHash, privateKey);
       const signature = Buffer.from(signatureArr);
 
@@ -327,9 +327,9 @@ describe('Cosmos Utility Unit Tests', () => {
       const publicKeyArr = secp256k1.publicKeyCreate(privateKey, true);
       const publicKey = Buffer.from(publicKeyArr);
       const message = 'test message';
-      const messageSha256 = createHash('sha256');
-      messageSha256.update(message);
-      const msgHash = messageSha256.digest();
+      const messageSHA256 = createHash('sha256');
+      messageSHA256.update(message);
+      const msgHash = messageSHA256.digest();
       const { signature: signatureArr } = secp256k1.ecdsaSign(msgHash, privateKey);
       const signature = Buffer.from(signatureArr);
 

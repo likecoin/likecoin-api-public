@@ -67,7 +67,7 @@ export function splitByComma(value?: string): string[] {
 // Covers the five XML predefined entities, so this is safe for both HTML email
 // bodies and XML/SVG. `&` must go first or the entities below get double-encoded.
 // `&#39;` rather than `&apos;`: the numeric form is valid in XML and in HTML4.
-export function escapeHtml(value: string): string {
+export function escapeHTML(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -79,7 +79,7 @@ export function escapeHtml(value: string): string {
 // Cloudflare's country header, with a body fallback: a request relayed by a
 // server-side proxy carries the proxy's country in the header, so those callers
 // send the end user's country in the body instead.
-export function getIpCountryFromRequest(req: Pick<Request, 'headers' | 'body'>): string | undefined {
+export function getIPCountryFromRequest(req: Pick<Request, 'headers' | 'body'>): string | undefined {
   const header = req.headers['cf-ipcountry'];
   const country = (typeof header === 'string' ? header : req.body?.ipCountry) || '';
   return typeof country === 'string' ? country.toUpperCase() || undefined : undefined;
@@ -100,16 +100,16 @@ export function parseImageURLFromMetadata(image: string): string {
   return image.replace('ar://', `${ARWEAVE_GATEWAY}/`).replace('ipfs://', 'https://ipfs.io/ipfs/');
 }
 
-function getImageThumbnail(imageUrl: string, width: number) {
+function getImageThumbnail(imageURL: string, width: number) {
   // Same `url`, `width` order as 3ook.com builds, so both hit one resize cache entry.
-  const params = new URLSearchParams({ url: imageUrl, width: width.toString() });
+  const params = new URLSearchParams({ url: imageURL, width: width.toString() });
   return { url: `${STATIC_THUMBNAIL_ENDPOINT}?${params.toString()}`, width };
 }
 
 // Widths match what 3ook.com requests: 300 for lists, 600 for the book page.
-export function getImageThumbnails(imageUrl: string) {
+export function getImageThumbnails(imageURL: string) {
   return {
-    small: getImageThumbnail(imageUrl, 300),
-    medium: getImageThumbnail(imageUrl, 600),
+    small: getImageThumbnail(imageURL, 300),
+    medium: getImageThumbnail(imageURL, 600),
   };
 }

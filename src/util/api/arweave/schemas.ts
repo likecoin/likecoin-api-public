@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CONTENT_TIERS } from '../../gcloudStorage';
 import { EBOOK_CONTENT_TYPES } from './contentType';
 
-const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/i);
+const SHA256HexSchema = z.string().regex(/^[0-9a-f]{64}$/i);
 
 export const ArweaveEstimateBodySchema = z.object({
   fileSize: z.coerce.number().int().positive(),
@@ -26,7 +26,7 @@ const OPEN_IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'imag
 // existing protected clients are unaffected and no handler restates the fallback.
 export const ArweaveGcsUploadInitBodySchema = z.object({
   fileSize: z.coerce.number().int().positive(),
-  fileSHA256: Sha256HexSchema,
+  fileSHA256: SHA256HexSchema,
   contentType: z.enum([...EBOOK_CONTENT_TYPES, ...OPEN_IMAGE_CONTENT_TYPES]),
   fileName: z.string().min(1).max(256).optional(),
   tier: z.enum(CONTENT_TIERS).default('protected'),

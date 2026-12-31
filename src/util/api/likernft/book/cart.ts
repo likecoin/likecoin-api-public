@@ -3,7 +3,7 @@ import uuidv4 from 'uuid/v4';
 import Stripe from 'stripe';
 
 import {
-  getBookProductType, getNFTClassDataById, getNftBookInfo, isNonNFTProduct, isShippedProduct,
+  getBookProductType, getNFTClassDataById, getNFTBookInfo, isNonNFTProduct, isShippedProduct,
 } from '.';
 import {
   MAXIMUM_CUSTOM_PRICE_IN_DECIMAL,
@@ -476,7 +476,7 @@ export async function processNFTBookCart(
         royaltyToSplit,
       } = feeInfo as TransactionFeeInfo;
       const bookId = classId;
-      const bookData = await getNftBookInfo(classId);
+      const bookData = await getNFTBookInfo(classId);
       const bookName = bookData?.name?.[NFT_BOOK_TEXT_DEFAULT_LOCALE] || bookData?.name || bookId;
       bookNames.push(bookName);
       const { transfers } = await handleStripeConnectedAccount(
@@ -1294,7 +1294,7 @@ export async function createFreeBookCartForFreeIds({
   const paymentId = cartId;
   const claimToken = uuidv4();
   const cartItems = await Promise.all(classIds.map(async (classId) => {
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
     if (!bookInfo) throw new ValidationError('NFT_NOT_FOUND');
     const { prices = [] } = bookInfo;
     const priceIndex = prices.findIndex((p) => p.priceInDecimal === 0);
@@ -1394,7 +1394,7 @@ export async function formatCartItemsWithInfo(items: CartItem[]) {
       throw new ValidationError('PRICE_INDEX_INVALID');
     }
     if (classId) {
-      let bookInfo = await getNftBookInfo(classId);
+      let bookInfo = await getNFTBookInfo(classId);
       if (!bookInfo) throw new ValidationError('NFT_NOT_FOUND');
       // Non-NFT products have no chain class, so skip the chain read: a non-EVM
       // id would hit the Cosmos query. Their name and image live on the listing.
@@ -1406,7 +1406,7 @@ export async function formatCartItemsWithInfo(items: CartItem[]) {
         classId = redirectClassId || evmClassId as string;
         [metadata, bookInfo] = await Promise.all([
           getNFTClassDataById(classId),
-          getNftBookInfo(classId),
+          getNFTBookInfo(classId),
         ]);
         if (!bookInfo) throw new ValidationError('NFT_NOT_FOUND');
         if (!metadata) throw new ValidationError('NFT_NOT_FOUND');
@@ -1905,7 +1905,7 @@ export async function handleNewCartStripeCheckout(inputItems: CartItem[], {
   const paymentId = uuidv4();
   const cartId = paymentId;
   const claimToken = crypto.randomBytes(32).toString('hex');
-  const successUrl = giftInfo ? getBook3NFTGiftPageURL({
+  const successURL = giftInfo ? getBook3NFTGiftPageURL({
     cartId,
     paymentId,
     token: claimToken,
@@ -1966,7 +1966,7 @@ export async function handleNewCartStripeCheckout(inputItems: CartItem[], {
     language,
     isApp,
   }, itemInfos, {
-    successUrl,
+    successUrl: successURL,
     cancelUrl: cancelUrl || getBook3CartURL({
       type: 'book',
       utmCampaign: utm?.campaign,

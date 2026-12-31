@@ -6,7 +6,7 @@ import { ARWEAVE_GATEWAYS } from '../../../constant';
 import { fetchStreamWithFallback } from '../../fetchStream';
 import {
   getEbookTierBucket,
-  getTierUploadSignedUrl,
+  getTierUploadSignedURL,
   isEbookTierBucketEnabled,
 } from '../../gcloudStorage';
 import type { ContentTier } from '../../gcloudStorage';
@@ -33,7 +33,7 @@ const STAGING_PREFIX = 'staging/';
  * is known to be authentic — callers must stage the output and only promote it
  * once the stream completes without error.
  */
-export function createGcmDecryptTransform(keyBase64: string): Transform {
+export function createGCMDecryptTransform(keyBase64: string): Transform {
   const key = Buffer.from(keyBase64, 'base64');
   if (key.length !== 32) throw new Error('INVALID_CONTENT_KEY');
   let decipher: crypto.DecipherGCM | undefined;
@@ -164,12 +164,12 @@ function toStagedFileError(error: unknown): unknown {
 // Staging-layout knowledge stays in this module: routes mint the id, this
 // composes the object path the browser's resumable upload writes to. Each tier
 // stages in its own bucket, so both stay homogeneous for the Phase 4 sweep.
-export function getStagedUploadSignedUrl(
+export function getStagedUploadSignedURL(
   txHash: string,
   tier: ContentTier,
   contentType: string,
 ): Promise<string> {
-  return getTierUploadSignedUrl(tier, stagedObjectPath(txHash), contentType);
+  return getTierUploadSignedURL(tier, stagedObjectPath(txHash), contentType);
 }
 
 // Size check alone, plus the generation to pin later reads to. Runs before any
@@ -326,7 +326,7 @@ export async function ingestProtectedContent(txHash: string, {
   // Ciphertext is plaintext + 28 bytes; fileSize may be either, so pad 1MB.
   const maxContentLength = (fileSize || ARWEAVE_MAX_SIZE_V2) + (1024 * 1024);
   // Throws INVALID_CONTENT_KEY before any network or storage work happens.
-  const decrypt = createGcmDecryptTransform(key);
+  const decrypt = createGCMDecryptTransform(key);
   const hash = crypto.createHash('sha256');
   const stagingFile = getStagedFile(txHash, 'protected');
   const { stream } = await fetchStreamWithFallback(

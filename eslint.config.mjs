@@ -26,10 +26,10 @@ export default defineConfig(
       },
     },
     rules: {
-      // Warn only until the existing names are renamed. Property names are
-      // skipped: many are API and Firestore fields that cannot change.
+      // Property names are skipped: many are API and Firestore fields
+      // that cannot change.
       'acrocase/acrocase': [
-        'warn',
+        'error',
         {
           acronyms: ['DID', 'EPUB', 'EVM', 'ISCN', 'NFT', 'TTS', 'UTM'],
           properties: 'never',

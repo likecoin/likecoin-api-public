@@ -20,7 +20,7 @@ import { getStripeClient } from '../../stripe';
 import { resolveListingMetadata } from '../likernft/book/manualMetadata';
 import { bookCacheBucket } from '../../gcloudStorage';
 import { updateIntercomUserAttributes } from '../../intercom';
-import type { WalletEvmMigrateResult } from './schemas';
+import type { WalletEVMMigrateResult } from './schemas';
 
 type MigrateMethod = 'manual' | 'auto';
 
@@ -259,7 +259,7 @@ export async function migrateLegacyUserToEVMWallet(
   likerId: string,
   evmWallet: string,
   method: MigrateMethod = 'manual',
-): Promise<WalletEvmMigrateResult> {
+): Promise<WalletEVMMigrateResult> {
   const {
     likerId: migratedLikerId,
     error: migrateLikerIdError,
@@ -445,7 +445,7 @@ export async function migrateLikeWalletToEVMWallet(
   likeWallet: string,
   evmWallet: string,
   method: MigrateMethod = 'manual',
-): Promise<WalletEvmMigrateResult> {
+): Promise<WalletEVMMigrateResult> {
   const { error: migrateBookUserError } = await migrateBookUser(likeWallet, evmWallet, method);
   if (migrateBookUserError) {
     return {

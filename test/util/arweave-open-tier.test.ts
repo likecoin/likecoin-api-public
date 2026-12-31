@@ -4,7 +4,7 @@ import {
 
 import { getDeterministicAnchor } from '../../src/util/arweave/upload';
 import { assertValidArweaveId } from '../../src/util/api/arweave/ingest';
-import { getTierContentUri } from '../../src/util/gcloudStorage';
+import { getTierContentURI } from '../../src/util/gcloudStorage';
 
 // The open tier keys GCS objects by arweaveId, and ebook-cors derives the same
 // path from an ar:// target without asking us. These are the two halves of that
@@ -77,16 +77,16 @@ describe('claimArweaveTxPayment', () => {
   });
 });
 
-describe('getTierContentUri', () => {
+describe('getTierContentURI', () => {
   // Neither bucket is configured in tests, so both tiers must degrade to '' —
   // the same signal that keeps the link API from advertising a copy that the
   // reader cannot open.
   it('returns empty when the tier bucket is unconfigured', () => {
-    expect(getTierContentUri('open', 'some-id')).toBe('');
-    expect(getTierContentUri('protected', 'some-id')).toBe('');
+    expect(getTierContentURI('open', 'some-id')).toBe('');
+    expect(getTierContentURI('protected', 'some-id')).toBe('');
   });
 
   it('returns empty for a missing path even when configured', () => {
-    expect(getTierContentUri('open', undefined)).toBe('');
+    expect(getTierContentURI('open', undefined)).toBe('');
   });
 });

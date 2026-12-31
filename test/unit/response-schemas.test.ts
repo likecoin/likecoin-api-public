@@ -27,7 +27,7 @@ import {
   UserDataFilteredResponseSchema,
 } from '../../src/util/api/users/schemas';
 import {
-  WalletEvmMigrateResponseSchema,
+  WalletEVMMigrateResponseSchema,
 } from '../../src/util/api/wallet/schemas';
 import { makeTimestampFromMillis as ts } from '../stub/firebase';
 
@@ -141,7 +141,7 @@ describe('Response schema ↔ legacy data alignment', () => {
     });
   });
 
-  describe('WalletEvmMigrateResponseSchema (migratedLikerLandUser allowlist)', () => {
+  describe('WalletEVMMigrateResponseSchema (migratedLikerLandUser allowlist)', () => {
     const base = {
       isMigratedBookUser: true,
       isMigratedBookOwner: true,
@@ -157,7 +157,7 @@ describe('Response schema ↔ legacy data alignment', () => {
     it('strips extra (potentially PII) keys from the raw liker-land user object', () => {
       // Producers now always send null, but the allowlist stays: only these
       // fields may survive if the field is ever fed an upstream body again.
-      const parsed = WalletEvmMigrateResponseSchema.parse({
+      const parsed = WalletEVMMigrateResponseSchema.parse({
         ...base,
         migratedLikerLandUser: {
           id: 'u1',
@@ -177,8 +177,8 @@ describe('Response schema ↔ legacy data alignment', () => {
     });
 
     it('accepts null (migration not run) and partial/missing inner fields', () => {
-      expectParses(WalletEvmMigrateResponseSchema, { ...base, migratedLikerLandUser: null });
-      expectParses(WalletEvmMigrateResponseSchema, {
+      expectParses(WalletEVMMigrateResponseSchema, { ...base, migratedLikerLandUser: null });
+      expectParses(WalletEVMMigrateResponseSchema, {
         ...base,
         migratedLikerLandUser: { likeWallet: 'like1' },
       });
@@ -186,7 +186,7 @@ describe('Response schema ↔ legacy data alignment', () => {
 
     it('coerces a non-object upstream body to null instead of 500ing', () => {
       // A non-object body must coerce, not throw (the 500 this once caused).
-      const S = WalletEvmMigrateResponseSchema;
+      const S = WalletEVMMigrateResponseSchema;
       expect(S.parse({ ...base, migratedLikerLandUser: '' }).migratedLikerLandUser).toBeNull();
       expect(S.parse({ ...base, migratedLikerLandUser: [] }).migratedLikerLandUser).toBeNull();
     });

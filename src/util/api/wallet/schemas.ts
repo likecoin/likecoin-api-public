@@ -14,7 +14,7 @@ export const WalletAuthorizeBodySchema = z.object({
   { message: 'wallet or from is required', path: ['wallet'] },
 );
 
-export const WalletEvmMigrateEmailMagicBodySchema = z.object({
+export const WalletEVMMigrateEmailMagicBodySchema = z.object({
   wallet: z.string().min(1),
   signature: z.string().min(1),
   message: z.string().min(1),
@@ -22,12 +22,12 @@ export const WalletEvmMigrateEmailMagicBodySchema = z.object({
 
 // snake_case body fields kept .optional() + .passthrough(): the handlers throw
 // their own INVALID_PAYLOAD when a field is missing.
-export const WalletEvmMigrateBookBodySchema = z.object({
+export const WalletEVMMigrateBookBodySchema = z.object({
   like_class_id: z.string().optional(),
   evm_class_id: z.string().optional(),
 }).passthrough();
 
-export const WalletEvmMigrateBodySchema = z.object({
+export const WalletEVMMigrateBodySchema = z.object({
   cosmos_address: z.string().optional(),
   cosmos_signature: z.string().optional(),
   cosmos_public_key: z.string().optional(),
@@ -45,7 +45,7 @@ export const WalletAuthorizeResponseSchema = z.object({
   intercomToken: z.string().optional(),
 });
 
-export const WalletEvmMigrateResponseSchema = z.object({
+export const WalletEVMMigrateResponseSchema = z.object({
   isMigratedBookUser: z.boolean(),
   isMigratedBookOwner: z.boolean(),
   isMigratedLikerId: z.boolean(),
@@ -71,16 +71,16 @@ export const WalletEvmMigrateResponseSchema = z.object({
 
 // Both migration paths (likeWallet and legacy v1) must return this exact shape;
 // the route forwards it straight to sendValidatedJSON.
-export type WalletEvmMigrateResult = z.infer<typeof WalletEvmMigrateResponseSchema>;
+export type WalletEVMMigrateResult = z.infer<typeof WalletEVMMigrateResponseSchema>;
 
-export const WalletEvmMigrateBookResponseSchema = z.object({
+export const WalletEVMMigrateBookResponseSchema = z.object({
   migratedClassIds: z.array(z.string()).optional(),
   error: z.string().nullable().optional(),
 });
 
 // Unauthenticated endpoint: likerIdInfo is the public-safe filterUserDataMin set
 // (or null when no user); evmWallet may be null/undefined when unmigrated.
-export const WalletEvmMigrateUserResponseSchema = z.object({
+export const WalletEVMMigrateUserResponseSchema = z.object({
   likerIdInfo: UserDataMinResponseSchema.nullable(),
   evmWallet: z.string().nullable().optional(),
 });

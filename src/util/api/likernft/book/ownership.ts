@@ -10,7 +10,7 @@ import {
 } from '../../../firebase';
 import { getNFTClassOwner, isEVMClassId } from '../../../evm/nft';
 import { updateAirtablePublicationRecord } from '../../../airtable';
-import { checkIsAuthorized, getNftBookInfo, isNonNFTProduct } from '.';
+import { checkIsAuthorized, getNFTBookInfo, isNonNFTProduct } from '.';
 import type { NFTBookListingInfo } from '../../../../types/book';
 
 // Moves the owner's share to the new owner, so sales after the transfer pay them;
@@ -34,7 +34,7 @@ export default async function transferNFTBookOwnership(classId: string, {
   txHash?: string;
 }, req: Pick<Request, 'user'>) {
   const toWallet = getAddress(newOwnerWallet);
-  const bookInfo = await getNftBookInfo(classId);
+  const bookInfo = await getNFTBookInfo(classId);
   const { ownerWallet: fromWallet } = bookInfo;
   if (!checkIsAuthorized({ ownerWallet: fromWallet }, req)) {
     throw new ValidationError('NOT_OWNER_OF_NFT_CLASS', 403);

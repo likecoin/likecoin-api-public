@@ -17,7 +17,7 @@ vi.mock('../../config/config', async (importOriginal) => ({
 
 vi.mock('../../src/util/slack', async (importOriginal) => ({
   ...(await importOriginal() as object),
-  postSlackResponseUrl: vi.fn(),
+  postSlackResponseURL: vi.fn(),
 }));
 
 vi.mock('../../src/routes/slack/book', async (importOriginal) => ({
@@ -26,10 +26,10 @@ vi.mock('../../src/routes/slack/book', async (importOriginal) => ({
 }));
 
 const { default: interactiveRouter } = await import('../../src/routes/slack/interactive');
-const { postSlackResponseUrl } = await import('../../src/util/slack');
+const { postSlackResponseURL } = await import('../../src/util/slack');
 const { approveBook } = await import('../../src/routes/slack/book');
 
-const responseMock = vi.mocked(postSlackResponseUrl);
+const responseMock = vi.mocked(postSlackResponseURL);
 const approveMock = vi.mocked(approveBook);
 
 const app = express();

@@ -19,14 +19,14 @@ import {
 import { isValidEVMAddress } from '../../util/evm';
 import {
   WalletAuthorizeBodySchema,
-  WalletEvmMigrateEmailMagicBodySchema,
-  WalletEvmMigrateBookBodySchema,
-  WalletEvmMigrateBodySchema,
+  WalletEVMMigrateEmailMagicBodySchema,
+  WalletEVMMigrateBookBodySchema,
+  WalletEVMMigrateBodySchema,
   WalletLikeWalletParamsSchema,
   WalletAuthorizeResponseSchema,
-  WalletEvmMigrateResponseSchema,
-  WalletEvmMigrateBookResponseSchema,
-  WalletEvmMigrateUserResponseSchema,
+  WalletEVMMigrateResponseSchema,
+  WalletEVMMigrateBookResponseSchema,
+  WalletEVMMigrateUserResponseSchema,
 } from '../../util/api/wallet/schemas';
 import { validateBody, validateParams } from '../../middleware/validate';
 import publisher from '../../util/gcloudPub';
@@ -116,7 +116,7 @@ router.post('/authorize', validateBody(WalletAuthorizeBodySchema), async (req, r
   }
 });
 
-router.post('/evm/migrate/book', validateBody(WalletEvmMigrateBookBodySchema), async (req, res, next) => {
+router.post('/evm/migrate/book', validateBody(WalletEVMMigrateBookBodySchema), async (req, res, next) => {
   try {
     const {
       like_class_id: likeClassId,
@@ -140,7 +140,7 @@ router.post('/evm/migrate/book', validateBody(WalletEvmMigrateBookBodySchema), a
       migratedClassIds,
       error,
     });
-    sendValidatedJSON(res, WalletEvmMigrateBookResponseSchema, {
+    sendValidatedJSON(res, WalletEVMMigrateBookResponseSchema, {
       migratedClassIds,
       error,
     });
@@ -161,7 +161,7 @@ router.get('/evm/migrate/user/addr/:likeWallet', validateParams(WalletLikeWallet
     ]);
     // This endpoint is unauthenticated; filter to the public-safe field set
     // so email, phone and Stripe ids never leak. Mirrors /users/addr/:addr/min.
-    sendValidatedJSON(res, WalletEvmMigrateUserResponseSchema, {
+    sendValidatedJSON(res, WalletEVMMigrateUserResponseSchema, {
       likerIdInfo: likerIdInfo ? filterUserDataMin(likerIdInfo) : null,
       evmWallet,
     });
@@ -170,7 +170,7 @@ router.get('/evm/migrate/user/addr/:likeWallet', validateParams(WalletLikeWallet
   }
 });
 
-router.post('/evm/migrate/email/magic', validateBody(WalletEvmMigrateEmailMagicBodySchema), async (req, res, next) => {
+router.post('/evm/migrate/email/magic', validateBody(WalletEVMMigrateEmailMagicBodySchema), async (req, res, next) => {
   try {
     const {
       wallet: inputEVMWallet,
@@ -237,7 +237,7 @@ router.post('/evm/migrate/email/magic', validateBody(WalletEvmMigrateEmailMagicB
         migrationMethod,
         ...result,
       });
-      sendValidatedJSON(res, WalletEvmMigrateResponseSchema, result);
+      sendValidatedJSON(res, WalletEVMMigrateResponseSchema, result);
     } else {
       throw new ValidationError('INVALID_EMAIL');
     }
@@ -246,7 +246,7 @@ router.post('/evm/migrate/email/magic', validateBody(WalletEvmMigrateEmailMagicB
   }
 });
 
-router.post(['/evm/migrate/user', '/evm/migrate/all'], validateBody(WalletEvmMigrateBodySchema), async (req, res, next) => {
+router.post(['/evm/migrate/user', '/evm/migrate/all'], validateBody(WalletEVMMigrateBodySchema), async (req, res, next) => {
   try {
     const {
       cosmos_address: likeWallet,
@@ -306,7 +306,7 @@ router.post(['/evm/migrate/user', '/evm/migrate/all'], validateBody(WalletEvmMig
       migrateLikerIdError,
       migrateLikerLandError,
     });
-    sendValidatedJSON(res, WalletEvmMigrateResponseSchema, {
+    sendValidatedJSON(res, WalletEVMMigrateResponseSchema, {
       isMigratedBookUser,
       isMigratedBookOwner,
       isMigratedLikerId,

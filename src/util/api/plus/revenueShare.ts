@@ -177,17 +177,17 @@ export async function recordPlusReadingUsage({
   const isInLibrary = isBookInLibrary(bookData);
   const isLibraryEligible = isInLibrary && !isFreeBook && isReaderFunded;
   const libraryReadingTimeMs = isLibraryEligible ? readingTimeMs : 0;
-  const libraryTtsTimeMs = isLibraryEligible ? ttsTimeMs : 0;
+  const libraryTTSTimeMs = isLibraryEligible ? ttsTimeMs : 0;
   const statsNonLibraryReadingTimeMs = nonLibraryReadingTimeMs
     + (isLibraryEligible ? 0 : readingTimeMs);
-  const statsNonLibraryTtsTimeMs = nonLibraryTtsTimeMs + (isLibraryEligible ? 0 : ttsTimeMs);
+  const statsNonLibraryTTSTimeMs = nonLibraryTtsTimeMs + (isLibraryEligible ? 0 : ttsTimeMs);
 
   const dayDocRef = bookDocRef.collection('plusUsage').doc(dayId);
   const readerDocRef = dayDocRef.collection('readers').doc(normalizedReaderWallet);
 
   const usageIncrement = {
     readingTimeMs: FieldValue.increment(libraryReadingTimeMs),
-    ttsTimeMs: FieldValue.increment(libraryTtsTimeMs),
+    ttsTimeMs: FieldValue.increment(libraryTTSTimeMs),
     updatedAt: FieldValue.serverTimestamp(),
   };
 
@@ -210,7 +210,7 @@ export async function recordPlusReadingUsage({
   batch.set(dayDocRef, {
     ...usageIncrement,
     nonLibraryReadingTimeMs: FieldValue.increment(statsNonLibraryReadingTimeMs),
-    nonLibraryTtsTimeMs: FieldValue.increment(statsNonLibraryTtsTimeMs),
+    nonLibraryTtsTimeMs: FieldValue.increment(statsNonLibraryTTSTimeMs),
     dayMs,
     // Library membership as each write saw it, marked only in its own direction so no write
     // can un-say another's: a mid-day toggle marks both and the day reads as mixed, where a
@@ -225,14 +225,14 @@ export async function recordPlusReadingUsage({
           totalReadingTimeMs: FieldValue.increment(
             libraryReadingTimeMs + statsNonLibraryReadingTimeMs,
           ),
-          totalTtsTimeMs: FieldValue.increment(libraryTtsTimeMs + statsNonLibraryTtsTimeMs),
+          totalTtsTimeMs: FieldValue.increment(libraryTTSTimeMs + statsNonLibraryTTSTimeMs),
         },
       },
     }),
   }, { merge: true });
   // Per-reader grain is rev-share audit only — skip it for pure non-library
   // engagement (including free-book reads) so non-payout reads don't spawn reader docs.
-  if (libraryReadingTimeMs > 0 || libraryTtsTimeMs > 0) {
+  if (libraryReadingTimeMs > 0 || libraryTTSTimeMs > 0) {
     batch.set(readerDocRef, usageIncrement, { merge: true });
   }
   // Denormalized onto the book doc because Firestore cannot sort on a subcollection sum.
@@ -241,8 +241,8 @@ export async function recordPlusReadingUsage({
   // `plusReadingScore` is the same usage decayed by age. Scored from `dayMs`, not `ts`, so a
   // backfilled `occurredAt` weighs as of the day it happened and lands on the same weight the
   // backfill recomputes from this day's rollup.
-  const totalUsageMs = libraryReadingTimeMs + libraryTtsTimeMs
-    + statsNonLibraryReadingTimeMs + statsNonLibraryTtsTimeMs;
+  const totalUsageMs = libraryReadingTimeMs + libraryTTSTimeMs
+    + statsNonLibraryReadingTimeMs + statsNonLibraryTTSTimeMs;
   batch.set(bookDocRef, {
     plusReadingTotalMs: FieldValue.increment(totalUsageMs),
     plusReadingScore: FieldValue.increment(getReadingScoreIncrement(totalUsageMs, dayMs)),
