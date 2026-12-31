@@ -24,7 +24,7 @@ const OPEN_IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'imag
 // private CMEK store and skips Arweave entirely; 'open' is the public mirror, which
 // continues on to /v2/gcs/arweave/:txHash for the Arweave copy. Defaulted here so
 // existing protected clients are unaffected and no handler restates the fallback.
-export const ArweaveGcsUploadInitBodySchema = z.object({
+export const ArweaveGCSUploadInitBodySchema = z.object({
   fileSize: z.coerce.number().int().positive(),
   fileSHA256: SHA256HexSchema,
   contentType: z.enum([...EBOOK_CONTENT_TYPES, ...OPEN_IMAGE_CONTENT_TYPES]),
@@ -46,25 +46,25 @@ export const ArweaveGcsUploadInitBodySchema = z.object({
 // Server-side Arweave upload of an already-staged open-tier object. Payment is
 // either a Base ETH tx the caller already broadcast, or SPONSORED against the
 // daily quota.
-export const ArweaveGcsArweaveBodySchema = z.object({
+export const ArweaveGCSArweaveBodySchema = z.object({
   ipfsHash: z.string().min(1),
   paymentTxHash: z.string().optional(),
   txToken: z.enum(['BASEETH', 'SPONSORED']).optional(),
 });
 
-export const ArweaveGcsUploadInitResponseSchema = z.object({
+export const ArweaveGCSUploadInitResponseSchema = z.object({
   id: z.string(),
   uploadUrl: z.string().url(),
 });
 
-export const ArweaveGcsFinalizeResponseSchema = z.object({
+export const ArweaveGCSFinalizeResponseSchema = z.object({
   id: z.string(),
   link: z.string().url(),
 });
 
 // No contentUri: the client only needs the arweaveId it puts on-chain, and the
 // bucket path is internal.
-export const ArweaveGcsArweaveResponseSchema = ArweaveGcsFinalizeResponseSchema.extend({
+export const ArweaveGCSArweaveResponseSchema = ArweaveGCSFinalizeResponseSchema.extend({
   arweaveId: z.string().optional(),
 });
 

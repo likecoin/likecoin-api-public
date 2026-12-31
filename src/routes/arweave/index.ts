@@ -13,11 +13,11 @@ import {
   ARWEAVE_UPLOAD_DISABLED,
 } from '../../../config/config';
 import {
-  createNewGcsUploadTx,
+  createNewGCSUploadTx,
   getArweaveTxInfo,
-  getOwnedPendingGcsTx,
+  getOwnedPendingGCSTx,
   isArweaveTxOwner,
-  markGcsTxCompleted,
+  markGCSTxCompleted,
   rotateArweaveTxAccessToken,
   resolveArweaveTxKey,
   isArweaveTxEncrypted,
@@ -32,16 +32,16 @@ import {
   verifyStagedObject,
 } from '../../util/api/arweave/ingest';
 import { serveTierFile, toContentError } from '../../util/api/arweave/serve';
-import { finalizeOpenUploadToGcs, uploadStagedObjectToArweave } from '../../util/api/arweave/openUpload';
+import { finalizeOpenUploadToGCS, uploadStagedObjectToArweave } from '../../util/api/arweave/openUpload';
 import { getTierContentURI, isEbookTierBucketEnabled } from '../../util/gcloudStorage';
 import {
   ArweaveEstimateBodySchema,
   ArweaveEstimateResponseSchema,
-  ArweaveGcsArweaveBodySchema,
-  ArweaveGcsArweaveResponseSchema,
-  ArweaveGcsFinalizeResponseSchema,
-  ArweaveGcsUploadInitBodySchema,
-  ArweaveGcsUploadInitResponseSchema,
+  ArweaveGCSArweaveBodySchema,
+  ArweaveGCSArweaveResponseSchema,
+  ArweaveGCSFinalizeResponseSchema,
+  ArweaveGCSUploadInitBodySchema,
+  ArweaveGCSUploadInitResponseSchema,
   ArweaveTxHashParamsSchema,
   ArweaveLinkResponseSchema,
   ArweaveAccessTokenResponseSchema,
@@ -114,7 +114,7 @@ router.post(
 router.post(
   '/v2/gcs/upload_init',
   jwtAuth('write:iscn'),
-  validateBody(ArweaveGcsUploadInitBodySchema),
+  validateBody(ArweaveGCSUploadInitBodySchema),
   async (req, res, next) => {
     try {
       const {
@@ -129,12 +129,12 @@ router.post(
       // keeps the reservation, which is exactly the rate limit we want, and so does
       // a GCS-only finalize; only a settled /v2/gcs/arweave charge releases it.
       const uploadURL = await withReservedQuota(wallet, fileSize, '0', async () => {
-        await createNewGcsUploadTx(id, {
+        await createNewGCSUploadTx(id, {
           fileSize, fileSHA256, contentType, fileName, ownerWallet: wallet, tier,
         });
         return getStagedUploadSignedURL(id, tier, contentType);
       });
-      sendValidatedJSON(res, ArweaveGcsUploadInitResponseSchema, { id, uploadUrl: uploadURL });
+      sendValidatedJSON(res, ArweaveGCSUploadInitResponseSchema, { id, uploadUrl: uploadURL });
       publisher.publish(PUBSUB_TOPIC_MISC, req, {
         logType: 'arweaveGcsUploadInitV2',
         wallet,
@@ -157,7 +157,7 @@ router.post(
     try {
       if (!isEbookTierBucketEnabled('protected')) throw new ValidationError('PROTECTED_BUCKET_NOT_CONFIGURED', 501);
       const { txHash } = req.params as Record<string, string>;
-      const tx = await getOwnedPendingGcsTx(txHash, req.user.wallet, 'protected');
+      const tx = await getOwnedPendingGCSTx(txHash, req.user.wallet, 'protected');
       const { computedSHA256, generation } = await verifyStagedObject(txHash, 'protected', {
         fileSize: tx.fileSize,
         fileSHA256: tx.fileSHA256,
@@ -167,8 +167,8 @@ router.post(
         fileSHA256: computedSHA256,
         generation,
       });
-      await markGcsTxCompleted(txHash, { contentBucketPath });
-      sendValidatedJSON(res, ArweaveGcsFinalizeResponseSchema, {
+      await markGCSTxCompleted(txHash, { contentBucketPath });
+      sendValidatedJSON(res, ArweaveGCSFinalizeResponseSchema, {
         id: txHash,
         link: getArweaveLinkV2Url(txHash),
       });
@@ -196,26 +196,26 @@ router.post(
   '/v2/gcs/arweave/:txHash',
   jwtAuth('write:iscn'),
   validateParams(ArweaveTxHashParamsSchema),
-  validateBody(ArweaveGcsArweaveBodySchema),
+  validateBody(ArweaveGCSArweaveBodySchema),
   async (req, res, next) => {
     try {
       if (!isEbookTierBucketEnabled('open')) throw new ValidationError('OPEN_BUCKET_NOT_CONFIGURED', 501);
       const { txHash } = req.params as Record<string, string>;
       const { ipfsHash, paymentTxHash, txToken } = req.body;
       const { wallet } = req.user;
-      const tx = await getOwnedPendingGcsTx(txHash, wallet, 'open');
+      const tx = await getOwnedPendingGCSTx(txHash, wallet, 'open');
       const {
         arweaveId, contentBucketPath, fileSHA256, isSponsored,
       } = ARWEAVE_UPLOAD_DISABLED
         ? {
           arweaveId: undefined,
           isSponsored: undefined,
-          ...await finalizeOpenUploadToGcs(txHash, tx, { ipfsHash }),
+          ...await finalizeOpenUploadToGCS(txHash, tx, { ipfsHash }),
         }
         : await uploadStagedObjectToArweave(txHash, tx, {
           wallet, ipfsHash, paymentTxHash, txToken,
         });
-      sendValidatedJSON(res, ArweaveGcsArweaveResponseSchema, {
+      sendValidatedJSON(res, ArweaveGCSArweaveResponseSchema, {
         id: txHash,
         arweaveId,
         link: arweaveId ? `${ARWEAVE_GATEWAY}/${arweaveId}` : `https://${FILES_HOSTNAME}/${txHash}`,
