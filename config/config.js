@@ -12,6 +12,8 @@ config.FIRESTORE_LIKER_PLUS_GIFT_CART_ROOT = process.env.FIRESTORE_LIKER_PLUS_GI
 config.FIRESTORE_OAUTH_CLIENT_ROOT = process.env.FIRESTORE_OAUTH_CLIENT_ROOT;
 config.FIRESTORE_LIKER_ID_HANDLE_ROOT = process.env.FIRESTORE_LIKER_ID_HANDLE_ROOT;
 config.FIRESTORE_ISCN_ARWEAVE_TX_ROOT = process.env.FIRESTORE_ISCN_ARWEAVE_TX_ROOT;
+config.FIRESTORE_MCP_GRANT_ROOT = process.env.FIRESTORE_MCP_GRANT_ROOT;
+config.FIRESTORE_MCP_CODE_ROOT = process.env.FIRESTORE_MCP_CODE_ROOT;
 config.FIREBASE_STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET;
 
 config.COSMOS_LCD_INDEXER_ENDPOINT = 'https://node.testnet.like.co';
@@ -199,5 +201,10 @@ config.VERTEX_AI_GEMINI_MODEL = process.env.VERTEX_AI_GEMINI_MODEL || 'gemini-2.
 config.NFT_BOOK_COMPLIANCE_REVIEW_PROMPT = process.env.NFT_BOOK_COMPLIANCE_REVIEW_PROMPT || '';
 config.NFT_BOOK_COMPLIANCE_REVIEW_MODEL = process.env.NFT_BOOK_COMPLIANCE_REVIEW_MODEL
   || config.VERTEX_AI_GEMINI_MODEL;
+
+// Audience of MCP OAuth tokens, the default mirrors API_EXTERNAL_HOSTNAME in src/constant.
+config.MCP_RESOURCE_URL = process.env.MCP_RESOURCE_URL
+  || `https://${process.env.API_EXTERNAL_HOSTNAME
+    || `api.${process.env.EXTERNAL_HOSTNAME || (process.env.IS_TESTNET ? 'rinkeby.like.co' : 'like.co')}`}/mcp`;
 
 module.exports = config;
