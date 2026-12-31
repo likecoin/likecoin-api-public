@@ -25,7 +25,7 @@ export function isEbookTierBucketEnabled(tier: ContentTier): boolean {
 
 // gs:// URI of an ingested file, for trusted readers (ebook-cors) to fetch
 // plaintext directly; '' when not ingested or the tier's bucket is unconfigured.
-export function getTierContentUri(tier: ContentTier, contentBucketPath?: string): string {
+export function getTierContentURI(tier: ContentTier, contentBucketPath?: string): string {
   const bucketName = getTierBucketName(tier);
   if (!bucketName || !contentBucketPath) return '';
   return `gs://${bucketName}/${contentBucketPath}`;
@@ -52,7 +52,7 @@ const UPLOAD_URL_TTL_MS = 15 * 60 * 1000;
 // v4 signed URL letting the publisher browser start a resumable upload of one
 // specific object with a pinned content type. Single-path scope: the URL can
 // only ever create/replace `objectPath`, nothing else in the bucket.
-export async function getTierUploadSignedUrl(
+export async function getTierUploadSignedURL(
   tier: ContentTier,
   objectPath: string,
   contentType: string,
@@ -142,6 +142,7 @@ export async function deleteDocxReviewObject(
 
 const DOCX_REVIEW_DOWNLOAD_TTL_MS = 10 * 60 * 1000;
 
+// eslint-disable-next-line acrocase/acrocase
 export async function getDocxReviewDownloadUrl(objectPath: string, name: string): Promise<string> {
   const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   const [url] = await getDocxReviewFile(objectPath).getSignedUrl({

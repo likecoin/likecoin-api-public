@@ -58,7 +58,7 @@ const apiLimiter = RateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.headers['x-real-ip'] as string || req.ip || ''),
 });
 
-function isJson(req) {
+function isJSON(req) {
   return !!req.is('application/json');
 }
 
@@ -68,7 +68,7 @@ function isApp(req) {
 }
 
 function formdataParserForApp(req, res, next) {
-  if (!isJson(req)) {
+  if (!isJSON(req)) {
     if (isApp(req)) {
       multer.none()(req, res, next);
     } else {
@@ -356,12 +356,12 @@ router.post(
       const { user } = req.user;
       const { avatarSHA256 } = req.body;
       const { file } = req;
-      let avatarUrl;
+      let avatarURL;
       let avatarHash;
       if (!file) throw new ValidationError('MISSING_AVATAR_FILE');
       try {
         ({
-          url: avatarUrl,
+          url: avatarURL,
           hash: avatarHash,
         } = await handleAvatarUploadAndGetURL(user, file, avatarSHA256));
       } catch (err) {
@@ -372,11 +372,11 @@ router.post(
         throw new ValidationError('INVALID_AVATAR');
       }
 
-      const payload: any = { avatar: avatarUrl };
+      const payload: any = { avatar: avatarURL };
       if (avatarHash) payload.avatarHash = avatarHash;
       await dbRef.doc(user).update(payload);
       sendValidatedJSON(res, UsersUpdateAvatarResponseSchema, {
-        avatar: avatarUrl,
+        avatar: avatarURL,
       });
 
       const oldUserObj = await dbRef.doc(user).get();
@@ -398,7 +398,7 @@ router.post(
           displayName,
           email,
           locale,
-          avatar: avatarUrl,
+          avatar: avatarURL,
           registerTime: timestamp,
         });
       }

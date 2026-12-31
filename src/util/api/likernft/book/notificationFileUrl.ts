@@ -1,10 +1,10 @@
 import { API_HOSTNAME, ARWEAVE_GATEWAY } from '../../../../constant';
 import { getArweaveTxInfo } from '../../arweave/tx';
 
-export default async function getListingNotificationFileUrl(originalUrl: string): Promise<string> {
-  let url = originalUrl;
+export default async function getListingNotificationFileURL(originalURL: string): Promise<string> {
+  let url = originalURL;
   try {
-    const parsed = new URL(originalUrl);
+    const parsed = new URL(originalURL);
     if (
       parsed.protocol === 'https:'
       && parsed.hostname === API_HOSTNAME

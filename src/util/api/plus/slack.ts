@@ -32,7 +32,7 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
   try {
     let userDoc: any = null;
     let subscriptionDetails: any = null;
-    let userEvmWallet = evmWallet;
+    let userEVMWallet = evmWallet;
 
     if (subscriptionId) {
       // Get subscription details from Stripe
@@ -40,12 +40,12 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
 
       // Try to get evmWallet from subscription metadata
       if (subscriptionDetails.metadata?.evmWallet) {
-        userEvmWallet = subscriptionDetails.metadata.evmWallet;
+        userEVMWallet = subscriptionDetails.metadata.evmWallet;
       }
 
       // Find user by evmWallet if available
-      if (userEvmWallet) {
-        const user = await getUserWithCivicLikerPropertiesByWallet(userEvmWallet);
+      if (userEVMWallet) {
+        const user = await getUserWithCivicLikerPropertiesByWallet(userEVMWallet);
         if (user) {
           userDoc = await userCollection.doc(user.user).get();
         }
@@ -56,7 +56,7 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
       if (user) {
         userDoc = await userCollection.doc(user.user).get();
       }
-      userEvmWallet = evmWallet;
+      userEVMWallet = evmWallet;
 
       if (userDoc) {
         const userData = userDoc.data();
@@ -74,7 +74,7 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
       return {
         success: false,
         message: 'User not found',
-        evmWallet: userEvmWallet,
+        evmWallet: userEVMWallet,
         subscriptionId,
       };
     }
@@ -83,7 +83,7 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
       return {
         success: false,
         message: 'No subscription found',
-        evmWallet: userEvmWallet,
+        evmWallet: userEVMWallet,
         subscriptionId,
       };
     }
@@ -107,8 +107,8 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
     });
 
     // Update book user collection
-    if (userEvmWallet) {
-      const bookUserDocRef = likeNFTBookUserCollection.doc(userEvmWallet);
+    if (userEVMWallet) {
+      const bookUserDocRef = likeNFTBookUserCollection.doc(userEVMWallet);
       const bookUserDoc = await bookUserDocRef.get();
       const {
         stripeCustomerId: oldStripeCustomerId,
@@ -125,8 +125,8 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
     // Update Stripe subscription metadata
     const metadata: Record<string, string> = {};
 
-    if (userEvmWallet) {
-      metadata.evmWallet = userEvmWallet;
+    if (userEVMWallet) {
+      metadata.evmWallet = userEVMWallet;
     }
 
     await getStripeClient().subscriptions.update(subscriptionDetails.subscriptionId, {
@@ -136,7 +136,7 @@ export async function syncUserSubscription(data: { evmWallet?: string; subscript
     return {
       success: true,
       userId,
-      evmWallet: userEvmWallet,
+      evmWallet: userEVMWallet,
       email: userData.email,
       stripeCustomerId: subscriptionDetails.customerId,
       subscriptionId: subscriptionDetails.subscriptionId,

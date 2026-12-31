@@ -75,6 +75,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
+    "@nwingt/acrocase": "^0.2.0",
     "@types/cookie-parser": "^1.4.3",
     "@types/express": "^5.0.6",
     "@types/node": "^24",

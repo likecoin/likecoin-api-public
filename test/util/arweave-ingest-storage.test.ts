@@ -40,7 +40,7 @@ function makeFile(path: string) {
 vi.mock('../../src/util/gcloudStorage', () => ({
   isEbookTierBucketEnabled: () => true,
   getEbookTierBucket: () => ({ file: (p: string) => makeFile(p) }),
-  getTierUploadSignedUrl: async () => 'https://example.invalid/signed',
+  getTierUploadSignedURL: async () => 'https://example.invalid/signed',
 }));
 
 vi.mock('../../src/util/api/arweave/tx', () => ({

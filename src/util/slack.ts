@@ -139,9 +139,9 @@ async function postSlackBotMessage({
 }
 
 // response_url embeds its own token, so failures are rethrown without the request config
-export async function postSlackResponseUrl(responseUrl: string, body: Record<string, unknown>) {
+export async function postSlackResponseURL(responseURL: string, body: Record<string, unknown>) {
   try {
-    await axios.post(responseUrl, body, { timeout: 2500 });
+    await axios.post(responseURL, body, { timeout: 2500 });
   } catch (err) {
     const { code, response } = err as { code?: string; response?: { status?: number } };
     throw new Error(`Slack response_url request failed: ${response?.status || code || 'unknown'}`);

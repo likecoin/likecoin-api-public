@@ -9,7 +9,7 @@ import {
   LISTING_REVIEW_ACTIONS,
   LISTING_REVIEW_BLOCK_ID,
   getReviewedListingBlocks,
-  postSlackResponseUrl,
+  postSlackResponseURL,
 } from '../../util/slack';
 import { approveBook } from './book';
 
@@ -50,7 +50,7 @@ async function handleListingReview(payload: SlackBlockActionsPayload) {
   const { classId, action } = parseReviewButtonValue(button.value);
   if (!classId || !action || !LISTING_REVIEW_ACTIONS.includes(action)) return;
 
-  const postEphemeral = (text: string) => postSlackResponseUrl(responseUrl, {
+  const postEphemeral = (text: string) => postSlackResponseURL(responseUrl, {
     response_type: 'ephemeral',
     replace_original: false,
     thread_ts: getReplyThreadTs(payload),
@@ -70,7 +70,7 @@ async function handleListingReview(payload: SlackBlockActionsPayload) {
   }
 
   const originalBlocks = payload.message?.blocks || [];
-  const replaceBlocks = (blocks: unknown[]) => postSlackResponseUrl(responseUrl, {
+  const replaceBlocks = (blocks: unknown[]) => postSlackResponseURL(responseUrl, {
     replace_original: true,
     text: payload.message?.text,
     blocks,

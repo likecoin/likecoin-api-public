@@ -26,9 +26,9 @@ function createSigner(privateKey: Buffer) {
   const rawAddr = ripemd.digest();
   const cosmosAddress = bech32.encode('cosmos', bech32.toWords(rawAddr));
   const sign = (msg: any) => {
-    const msgSha256 = createHash('sha256');
-    msgSha256.update(jsonStringify(msg));
-    const msgHash = msgSha256.digest();
+    const msgSHA256 = createHash('sha256');
+    msgSHA256.update(jsonStringify(msg));
+    const msgHash = msgSHA256.digest();
     const { signature: signatureArr } = secp256k1.ecdsaSign(msgHash, privateKey);
     const signature = Buffer.from(signatureArr);
     return {

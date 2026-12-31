@@ -27,13 +27,13 @@ import { getRemainingQuota, withReservedQuota } from '../../util/api/arweave/quo
 import { reconcilePendingIrysFunding } from '../../util/api/arweave/funding';
 import {
   deleteStagedObject,
-  getStagedUploadSignedUrl,
+  getStagedUploadSignedURL,
   promoteStagedObject,
   verifyStagedObject,
 } from '../../util/api/arweave/ingest';
 import { serveTierFile, toContentError } from '../../util/api/arweave/serve';
 import { finalizeOpenUploadToGcs, uploadStagedObjectToArweave } from '../../util/api/arweave/openUpload';
-import { getTierContentUri, isEbookTierBucketEnabled } from '../../util/gcloudStorage';
+import { getTierContentURI, isEbookTierBucketEnabled } from '../../util/gcloudStorage';
 import {
   ArweaveEstimateBodySchema,
   ArweaveEstimateResponseSchema,
@@ -128,13 +128,13 @@ router.post(
       // that stands between write:iscn and unbounded free storage. An abandoned upload
       // keeps the reservation, which is exactly the rate limit we want, and so does
       // a GCS-only finalize; only a settled /v2/gcs/arweave charge releases it.
-      const uploadUrl = await withReservedQuota(wallet, fileSize, '0', async () => {
+      const uploadURL = await withReservedQuota(wallet, fileSize, '0', async () => {
         await createNewGcsUploadTx(id, {
           fileSize, fileSHA256, contentType, fileName, ownerWallet: wallet, tier,
         });
-        return getStagedUploadSignedUrl(id, tier, contentType);
+        return getStagedUploadSignedURL(id, tier, contentType);
       });
-      sendValidatedJSON(res, ArweaveGcsUploadInitResponseSchema, { id, uploadUrl });
+      sendValidatedJSON(res, ArweaveGcsUploadInitResponseSchema, { id, uploadUrl: uploadURL });
       publisher.publish(PUBSUB_TOPIC_MISC, req, {
         logType: 'arweaveGcsUploadInitV2',
         wallet,
@@ -272,7 +272,7 @@ router.get(
         // contentType rides along so they can skip a metadata call. Tier picks
         // the bucket — open-tier records point at the DRM-free mirror, which
         // ebook-cors can also derive itself from an ar:// target.
-        const contentUri = getTierContentUri(tx.tier || 'protected', tx.contentBucketPath);
+        const contentURI = getTierContentURI(tx.tier || 'protected', tx.contentBucketPath);
         // A KMS-written doc read with KMS off resolves no key, so `link` still
         // goes out but serves ciphertext; only this route can tell that apart
         // from a genuinely unencrypted doc (see schemas.ts).
@@ -283,7 +283,7 @@ router.get(
           key,
           hasPublicCopy,
           ...(link ? { link: link.toString() } : {}),
-          ...(contentUri ? { contentUri, contentType: tx.contentType } : {}),
+          ...(contentURI ? { contentUri: contentURI, contentType: tx.contentType } : {}),
         });
         return;
       }

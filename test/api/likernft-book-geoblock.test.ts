@@ -22,7 +22,7 @@ vi.mock('../../config/config', async (importOriginal) => ({
 // eslint-disable-next-line import/first
 import axiosist from './axiosist';
 // eslint-disable-next-line import/first
-import { newNftBookInfo } from '../../src/util/api/likernft/book';
+import { newNFTBookInfo } from '../../src/util/api/likernft/book';
 // eslint-disable-next-line import/first
 import { NewListingBodySchema } from '../../src/util/api/likernft/book/schemas';
 
@@ -118,7 +118,7 @@ describe('publisher restrictedTerritories', () => {
 
   it('records the publisher as source on a new listing', async () => {
     const classId = mockEVMAddress(0x96);
-    await newNftBookInfo(classId, { ownerWallet: OWNER, prices: [], restrictedTerritories: ['JP'] });
+    await newNFTBookInfo(classId, { ownerWallet: OWNER, prices: [], restrictedTerritories: ['JP'] });
 
     const stored = await getStored(classId);
     expect(stored?.restrictedTerritories).toEqual(['JP']);
@@ -127,7 +127,7 @@ describe('publisher restrictedTerritories', () => {
 
   it('leaves a new listing without territories unrestricted', async () => {
     const classId = mockEVMAddress(0x97);
-    await newNftBookInfo(classId, { ownerWallet: OWNER, prices: [], restrictedTerritories: [] });
+    await newNFTBookInfo(classId, { ownerWallet: OWNER, prices: [], restrictedTerritories: [] });
 
     const stored = await getStored(classId);
     expect(stored?.restrictedTerritories).toBeUndefined();
@@ -141,7 +141,7 @@ describe('publisher restrictedTerritories', () => {
       model: 'test-model',
     });
     const classId = mockEVMAddress(0x98);
-    await newNftBookInfo(classId, { ownerWallet: OWNER, prices: [], restrictedTerritories: ['JP'] });
+    await newNFTBookInfo(classId, { ownerWallet: OWNER, prices: [], restrictedTerritories: ['JP'] });
 
     const stored = await getStored(classId);
     expect(stored?.restrictedTerritories).toEqual(['JP', 'HK', 'CN']);

@@ -182,8 +182,8 @@ describe('sanitizeFrom', () => {
 });
 
 describe('filterNFTBookListingInfo productImageUrl', () => {
-  const withThumbnail = (thumbnailUrl?: string) => filterNFTBookListingInfo(
-    { ...bookInfo([LISTED]), thumbnailUrl },
+  const withThumbnail = (thumbnailURL?: string) => filterNFTBookListingInfo(
+    { ...bookInfo([LISTED]), thumbnailUrl: thumbnailURL },
   );
 
   it('resolves an ar:// thumbnail through the Arweave gateway', () => {

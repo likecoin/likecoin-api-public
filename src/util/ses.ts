@@ -16,7 +16,7 @@ import {
   type SupportedPlusCurrency,
 } from '../constant';
 import { convertUSDPriceToCurrency } from './pricing';
-import { escapeHtml } from './misc';
+import { escapeHTML } from './misc';
 import {
   getEmailVerifyURL,
   getSharedMemberClaimURL,
@@ -127,9 +127,9 @@ export function sendDocxReviewEmail({
   files: { name: string; size: number; url: string }[];
   expireDate: string;
 }) {
-  const row = (label: string, value: string) => `<p><b>${label}</b><br>${escapeHtml(value).replace(/\r?\n/g, '<br>')}</p>`;
+  const row = (label: string, value: string) => `<p><b>${label}</b><br>${escapeHTML(value).replace(/\r?\n/g, '<br>')}</p>`;
   const links = files.map(({ name, size, url }) => (
-    `<li><a ses:no-track href="${escapeHtml(url)}">${escapeHtml(name)}</a>（${size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`}）</li>`
+    `<li><a ses:no-track href="${escapeHTML(url)}">${escapeHTML(name)}</a>（${size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`}）</li>`
   )).join('');
   const subject = `${TEST_MODE || IS_TESTNET ? '[測試] ' : ''}Word 轉 EPUB 人手檢查：《${title.replace(/\s+/g, ' ')}》（${id}）`;
   return sendSESTemplateEmail({
@@ -138,7 +138,7 @@ export function sendDocxReviewEmail({
     replyTo: [email],
     title: subject,
     html: getBasicV2Template({
-      title: escapeHtml(subject),
+      title: escapeHTML(subject),
       content: `${row('編號', id)}${row('書名', title)}${row('作者', author || '（未填）')}${row('用戶', wallet)}${row('聯絡電郵', email)}${row('要求', message)}
         <p><b>檔案</b>（下載連結於 ${expireDate} 到期，請勿轉寄本電郵）</p><ul>${links}</ul>
         <p>直接回覆本電郵，即寄給用戶。</p>`,
@@ -573,9 +573,9 @@ export function sendNFTBookMerchShippedEmail({
     : `你訂購的 ${productName} 已經寄出`;
   // All three are free text (buyer display name, staff-typed name and
   // tracking number), so escape them all before they reach the HTML body.
-  const safeTrackingNumber = escapeHtml(trackingNumber);
-  const safeProductName = escapeHtml(productName);
-  const safeDisplayName = escapeHtml(displayName);
+  const safeTrackingNumber = escapeHTML(trackingNumber);
+  const safeProductName = escapeHTML(productName);
+  const safeDisplayName = escapeHTML(displayName);
   const content = isEn
     ? `<p>Dear ${safeDisplayName || 'customer'},</p>
   <p>Your order "${safeProductName}" is on its way.</p>
@@ -610,7 +610,7 @@ function formatMerchShippingAddressHTML(shippingDetails?: BookShippingDetails): 
     [address.city, address.state, address.postal_code].filter(Boolean).join(' '),
     address.country,
     phone,
-  ].filter(Boolean).map((line) => escapeHtml(line as string)).join('<br>');
+  ].filter(Boolean).map((line) => escapeHTML(line as string)).join('<br>');
 }
 
 export function sendNFTBookMerchOrderReceivedEmail({
@@ -638,11 +638,11 @@ export function sendNFTBookMerchOrderReceivedEmail({
     ? 'We have received your order'
     : '我們已收到你的訂單';
   const itemRows = items
-    .map(({ name, quantity }) => `<tr><td>${escapeHtml(name)}</td><td>× ${quantity}</td></tr>`)
+    .map(({ name, quantity }) => `<tr><td>${escapeHTML(name)}</td><td>× ${quantity}</td></tr>`)
     .join('');
   const total = `${currency.toUpperCase()} ${formatEmailDecimalNumber(amountTotal)}`;
   const address = formatMerchShippingAddressHTML(shippingDetails);
-  const safeDisplayName = escapeHtml(displayName);
+  const safeDisplayName = escapeHTML(displayName);
   const content = isEn
     ? `<p>Dear ${safeDisplayName || 'customer'},</p>
   <p>Thank you for your order. Here is what we received:</p>
@@ -696,7 +696,7 @@ export function sendNFTBookMerchSaleEmail({
   language?: string;
 }) {
   const isEn = language === 'en';
-  const safeProductName = escapeHtml(productName);
+  const safeProductName = escapeHTML(productName);
   const title = isEn
     ? `Order received — please ship "${productName}"`
     : `收到訂單，請寄出 ${productName}`;
@@ -705,12 +705,12 @@ export function sendNFTBookMerchSaleEmail({
   const content = isEn
     ? `<p>An order for "${safeProductName}" × ${quantity} has been paid and is waiting to ship.</p>
   ${address ? `<p>Ship to:<br>${address}</p>` : ''}
-  ${buyerEmail ? `<p>Buyer email: ${escapeHtml(buyerEmail)}</p>` : ''}
+  ${buyerEmail ? `<p>Buyer email: ${escapeHTML(buyerEmail)}</p>` : ''}
   <p>Order reference: ${paymentId}</p>
   <p><a href="${consoleURL}">[Manage orders]</a></p>`
     : `<p>${safeProductName} × ${quantity} 的訂單已付款，等待寄出。</p>
   ${address ? `<p>寄送至：<br>${address}</p>` : ''}
-  ${buyerEmail ? `<p>買家電郵：${escapeHtml(buyerEmail)}</p>` : ''}
+  ${buyerEmail ? `<p>買家電郵：${escapeHTML(buyerEmail)}</p>` : ''}
   <p>訂單編號：${paymentId}</p>
   <p><a href="${consoleURL}">[管理訂單]</a></p>`;
   return sendSESTemplateEmail({
@@ -1047,14 +1047,14 @@ export function sendPlusBookPromoCodeEmail({
     ? currency
     : 'usd';
   const monthlyPriceLabel = formatPlusMonthlyPrice(safeCurrency);
-  const safeDisplayName = displayName ? escapeHtml(displayName) : '';
-  const safeOwnerName = escapeHtml(ownerName);
-  const safeVoiceName = voiceName ? escapeHtml(voiceName) : '';
-  const safeBookNames = bookNames.map(escapeHtml);
+  const safeDisplayName = displayName ? escapeHTML(displayName) : '';
+  const safeOwnerName = escapeHTML(ownerName);
+  const safeVoiceName = voiceName ? escapeHTML(voiceName) : '';
+  const safeBookNames = bookNames.map(escapeHTML);
   const subjectTitle = isEn
     ? `A surprise for ${ownerName} readers — unlock 3ook.com Plus membership!`
     : `${ownerName} 讀者的專屬驚喜，開信即享 3ook.com Plus 會員資格！`;
-  const htmlTitle = escapeHtml(subjectTitle);
+  const htmlTitle = escapeHTML(subjectTitle);
   let voice = { leadIn: '', bullet: '', note: '' };
   if (hasVoice) {
     voice = isEn
@@ -1178,8 +1178,8 @@ export function sendPlusBookPromoGiftEmail({
     language: lang,
     email,
   });
-  const safeDisplayName = escapeHtml(displayName);
-  const safeNames = productNames.map(escapeHtml);
+  const safeDisplayName = escapeHTML(displayName);
+  const safeNames = productNames.map(escapeHTML);
   const html = isEn
     ? getNFTTwoContentWithMessageAndButtonTemplate({
       title1: title,

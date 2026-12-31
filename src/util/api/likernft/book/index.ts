@@ -333,7 +333,7 @@ export async function createStripeProductFromNFTBookPrice(classId: string, price
   };
 }
 
-export async function newNftBookInfo(
+export async function newNFTBookInfo(
   classId,
   data,
 ) {
@@ -524,7 +524,7 @@ export async function newNftBookInfo(
   };
 }
 
-export async function getNftBookInfo(classId: string): Promise<NFTBookListingInfo> {
+export async function getNFTBookInfo(classId: string): Promise<NFTBookListingInfo> {
   const doc = await likeNFTBookCollection.doc(classId).get();
   if (!doc.exists) throw new ValidationError('CLASS_ID_NOT_FOUND', 404);
   return doc.data()!;
@@ -562,7 +562,7 @@ export async function updateStripeProductsFromListing(
 export async function syncNFTBookInfoWithISCN(classId) {
   // Bypass cache: this sync runs after the user updated on-chain metadata,
   // so it must read fresh chain data to refresh the DB.
-  const bookInfo = await getNftBookInfo(classId);
+  const bookInfo = await getNFTBookInfo(classId);
   if (!bookInfo) {
     throw new ValidationError('BOOK_INFO_NOT_FOUND');
   }
@@ -683,7 +683,7 @@ export async function syncNFTBookInfoWithISCN(classId) {
   }
 }
 
-export async function updateNftBookInfo(classId: string, {
+export async function updateNFTBookInfo(classId: string, {
   prices,
   moderatorWallets,
   connectedWallets,
@@ -847,7 +847,7 @@ export async function updateNftBookInfo(classId: string, {
   await syncNFTBookInfoWithISCN(classId);
   // The sync above skips non-NFT products, so their Stripe products follow the listing here.
   if ([name, description, thumbnailUrl, image].some((v) => v !== undefined)) {
-    const bookInfo = await getNftBookInfo(classId);
+    const bookInfo = await getNFTBookInfo(classId);
     if (isNonNFTProduct(bookInfo)) {
       await updateStripeProductsFromListing(classId, bookInfo, bookInfo);
     }
@@ -1056,7 +1056,7 @@ export async function listPopularNFTBookInfo({
  * Other moderators keep the unordered `array-contains` query and its fixed cap,
  * since ordering it would need a new composite index; their `nextKey` is always null.
  */
-export async function listNftBookInfoByModeratorWallet(
+export async function listNFTBookInfoByModeratorWallet(
   moderatorWallet: string,
   { chain = '', limit = 100, key }: { chain?: string; limit?: number; key?: number } = {},
 ): Promise<{ list: (NFTBookListingInfo & { id: string })[]; nextKey: number | null }> {

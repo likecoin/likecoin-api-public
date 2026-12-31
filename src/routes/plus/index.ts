@@ -69,7 +69,7 @@ import {
 } from '../../util/ValidationHelper';
 import revenueCatRouter from './revenuecat';
 import sharedMemberRouter from './shared';
-import { getIpCountryFromRequest } from '../../util/misc';
+import { getIPCountryFromRequest } from '../../util/misc';
 
 const router = Router();
 
@@ -129,7 +129,7 @@ router.post('/reading/usage', plusReadingServiceAuth, validateBody(PlusReadingUs
         isReaderFunded: (readingTimeMs > 0 || ttsTimeMs > 0)
           && await getIsReaderFunded(readerWallet),
         occurredAt,
-        // From the entry, never getIpCountryFromRequest: the header is the forwarder's.
+        // From the entry, never getIPCountryFromRequest: the header is the forwarder's.
         ipCountry,
       });
       results.push({ dayId, applied });
@@ -229,8 +229,8 @@ router.post('/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery(Plus
       throw new ValidationError('UNSUPPORTED_CURRENCY', 400);
     }
     const checkoutCurrency = (currency as SupportedPlusCurrency) || 'usd';
-    const clientIp = req.headers['x-real-ip'] as string || req.ip;
-    const ipCountry = getIpCountryFromRequest(req);
+    const clientIP = req.headers['x-real-ip'] as string || req.ip;
+    const ipCountry = getIPCountryFromRequest(req);
     const userAgent = req.get('User-Agent');
     const {
       session,
@@ -261,7 +261,7 @@ router.post('/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery(Plus
         fbc,
         referrer,
         userAgent,
-        clientIp,
+        clientIp: clientIP,
         ipCountry,
         utm: {
           campaign: utmCampaign,
@@ -293,7 +293,7 @@ router.post('/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery(Plus
         quantity: 1,
       }],
       userAgent,
-      clientIp,
+      clientIp: clientIP,
       value: convertUSDPriceToCurrency(
         getPlusTierUSDPrice(tier as LikerPlusTier, period as PlusPeriod),
         checkoutCurrency,
@@ -377,8 +377,8 @@ router.post('/gift/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery
       throw new ValidationError('UNSUPPORTED_CURRENCY', 400);
     }
     const checkoutCurrency = (currency as SupportedPlusCurrency) || 'usd';
-    const clientIp = req.headers['x-real-ip'] as string || req.ip;
-    const ipCountry = getIpCountryFromRequest(req);
+    const clientIP = req.headers['x-real-ip'] as string || req.ip;
+    const ipCountry = getIPCountryFromRequest(req);
     const userAgent = req.get('User-Agent');
     const {
       session,
@@ -405,7 +405,7 @@ router.post('/gift/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery
         fbc,
         referrer,
         userAgent,
-        clientIp,
+        clientIp: clientIP,
         ipCountry,
         utm: {
           campaign: utmCampaign,
@@ -434,7 +434,7 @@ router.post('/gift/new', jwtAuth('write:plus'), checkoutRateLimit, validateQuery
         quantity,
       }],
       userAgent,
-      clientIp,
+      clientIp: clientIP,
       value: giftUnitValue * quantity,
       currency: checkoutCurrency.toUpperCase(),
       paymentId,

@@ -3,7 +3,7 @@ import { webcrypto } from 'crypto';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 
-import { createGcmDecryptTransform, ingestProtectedContent } from '../../src/util/api/arweave/ingest';
+import { createGCMDecryptTransform, ingestProtectedContent } from '../../src/util/api/arweave/ingest';
 
 // Reproduce publish-3ook-com encryptDataWithAES (arweavekit layout):
 // 12-byte IV ‖ WebCrypto AES-256-GCM output (ciphertext ‖ 16-byte tag).
@@ -42,11 +42,11 @@ async function collect(source: Buffer[], transform: NodeJS.ReadWriteStream): Pro
   return Buffer.concat(output);
 }
 
-describe('createGcmDecryptTransform', () => {
+describe('createGCMDecryptTransform', () => {
   it('decrypts the client-side AES-256-GCM format', async () => {
     const plaintext = Buffer.from('protected ebook bytes');
     const { keyBase64, combined } = await encryptLikeClient(plaintext);
-    const decrypted = await collect([combined], createGcmDecryptTransform(keyBase64));
+    const decrypted = await collect([combined], createGCMDecryptTransform(keyBase64));
     expect(decrypted.equals(plaintext)).toBe(true);
   });
 
@@ -57,7 +57,7 @@ describe('createGcmDecryptTransform', () => {
     const { keyBase64, combined } = await encryptLikeClient(plaintext);
     const decrypted = await collect(
       split(combined, chunkSize),
-      createGcmDecryptTransform(keyBase64),
+      createGCMDecryptTransform(keyBase64),
     );
     expect(decrypted.equals(plaintext)).toBe(true);
   });
@@ -65,19 +65,19 @@ describe('createGcmDecryptTransform', () => {
   it('rejects tampered ciphertext (GCM auth)', async () => {
     const { keyBase64, combined } = await encryptLikeClient(Buffer.from('content'));
     combined[combined.length - 20] = combined[combined.length - 20] === 0 ? 1 : 0;
-    await expect(collect(split(combined, 8), createGcmDecryptTransform(keyBase64)))
+    await expect(collect(split(combined, 8), createGCMDecryptTransform(keyBase64)))
       .rejects.toThrow();
   });
 
   it('rejects a wrong-length key', () => {
-    expect(() => createGcmDecryptTransform(Buffer.alloc(16).toString('base64')))
+    expect(() => createGCMDecryptTransform(Buffer.alloc(16).toString('base64')))
       .toThrow('INVALID_CONTENT_KEY');
   });
 
   // 10 bytes never yields an IV; 20 bytes yields one but leaves a short tail.
   it.each([10, 20])('rejects a %i-byte payload (shorter than IV + tag)', async (size) => {
     const key = Buffer.alloc(32).toString('base64');
-    await expect(collect([Buffer.alloc(size)], createGcmDecryptTransform(key)))
+    await expect(collect([Buffer.alloc(size)], createGCMDecryptTransform(key)))
       .rejects.toThrow('INVALID_ENCRYPTED_PAYLOAD');
   });
 });
