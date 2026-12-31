@@ -264,7 +264,7 @@ describe('serveTierFile when the stream fails before the first byte', () => {
 
 // Mirrors File#createReadStream: the request starts on the first read and its
 // response is piped in later, which throws if the stream was destroyed meanwhile.
-function createLazyGcsStream(): PassThrough {
+function createLazyGCSStream(): PassThrough {
   const stream = new PassThrough();
   const { read } = stream;
   stream.read = function lazyRead(size?: number) {
@@ -277,7 +277,7 @@ function createLazyGcsStream(): PassThrough {
 
 describe('serveTierFile when the reader leaves before GCS responds', () => {
   it('releases the source without crashing the process', async () => {
-    const source = createLazyGcsStream();
+    const source = createLazyGCSStream();
     lazySource = source;
     const res = makeResponse();
     const next = vi.fn();

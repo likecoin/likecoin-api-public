@@ -13,7 +13,7 @@ import type { ContentTier } from '../../gcloudStorage';
 // client-declared plaintext anchor finalize verifies against. `tier` picks the
 // bucket: 'protected' skips Arweave entirely, 'open' also gets a server-side
 // Arweave upload for provenance (the Phase 3 amendment).
-export async function createNewGcsUploadTx(docId: string, {
+export async function createNewGCSUploadTx(docId: string, {
   fileSize,
   fileSHA256,
   contentType,
@@ -48,7 +48,7 @@ export async function createNewGcsUploadTx(docId: string, {
 // endpoint would serve the doc unauthenticated.
 // Open records pass isRequireAuth: false — their bytes are public on Arweave
 // anyway, so gating the mirror would leave the fallback more available than it.
-export async function markGcsTxCompleted(txHash: string, {
+export async function markGCSTxCompleted(txHash: string, {
   contentBucketPath,
   arweaveId,
   isRequireAuth = true,
@@ -152,7 +152,7 @@ export async function assertArweaveTxAccess(tx: ArweaveTxData, {
 // Load a GCS-direct upload doc that `reqUserWallet` owns and that is still
 // awaiting its finalize step, for the given tier. Shared by the two finalize
 // routes so a caller cannot reach either one through the other's tier.
-export async function getOwnedPendingGcsTx(
+export async function getOwnedPendingGCSTx(
   txHash: string,
   reqUserWallet: string,
   tier: ContentTier,

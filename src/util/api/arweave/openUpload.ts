@@ -14,7 +14,7 @@ import {
   verifyStagedObject,
   verifyStagedObjectSize,
 } from './ingest';
-import { claimArweaveTxPayment, markGcsTxCompleted } from './tx';
+import { claimArweaveTxPayment, markGCSTxCompleted } from './tx';
 import { rollbackQuota, withReservedQuota } from './quota';
 import { fundUploadIfNeeded } from './funding';
 import { ValidationError } from '../../ValidationError';
@@ -122,7 +122,7 @@ export async function uploadStagedObjectToArweave(txHash: string, tx: ArweaveTxD
       ipfsHash,
       generation,
     });
-    await markGcsTxCompleted(txHash, {
+    await markGCSTxCompleted(txHash, {
       contentBucketPath,
       arweaveId,
       isRequireAuth: false,
@@ -174,7 +174,7 @@ export async function uploadStagedObjectToArweave(txHash: string, tx: ArweaveTxD
  * promote under the txHash, mark complete. No payment or IPFS push, and the quota
  * upload_init reserved stays, so the limits match today's sponsored uploads.
  */
-export async function finalizeOpenUploadToGcs(txHash: string, tx: ArweaveTxData, {
+export async function finalizeOpenUploadToGCS(txHash: string, tx: ArweaveTxData, {
   ipfsHash,
 }: {
   ipfsHash?: string;
@@ -189,7 +189,7 @@ export async function finalizeOpenUploadToGcs(txHash: string, tx: ArweaveTxData,
     ipfsHash,
     generation,
   });
-  await markGcsTxCompleted(txHash, { contentBucketPath, isRequireAuth: false });
+  await markGCSTxCompleted(txHash, { contentBucketPath, isRequireAuth: false });
   // Self-swallowing, so it stays off the response path.
   deleteStagedObject(txHash, 'open');
   return { contentBucketPath, fileSHA256: computedSHA256 };

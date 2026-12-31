@@ -31,7 +31,7 @@ export default defineConfig(
       'acrocase/acrocase': [
         'error',
         {
-          acronyms: ['DID', 'EPUB', 'EVM', 'ISCN', 'NFT', 'TTS', 'UTM'],
+          acronyms: ['DID', 'EPUB', 'EVM', 'GCS', 'ISCN', 'NFT', 'TTS', 'UTM'],
           properties: 'never',
         },
       ],
