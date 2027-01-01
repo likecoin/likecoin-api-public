@@ -131,6 +131,9 @@ config.NFT_BOOK_SALES_INVALID_CHANNEL_ID_NOTIFICATION_WEBHOOK = '';
 config.NFT_BOOK_SALES_OUT_OF_STOCK_NOTIFICATION_WEBHOOK = '';
 config.NFT_BOOK_SALES_TRANSFER_FAILED_NOTIFICATION_WEBHOOK = '';
 config.PLUS_SUBSCRIPTION_NOTIFICATION_WEBHOOK = '';
+// Channel ID for the monthly Plus affiliate payout report, posted with the bot token above;
+// the bot must be in the channel and have `files:write` for the CSV. Leave empty to disable.
+config.PLUS_AFFILIATE_PAYOUT_NOTIFICATION_CHANNEL_ID = process.env.PLUS_AFFILIATE_PAYOUT_NOTIFICATION_CHANNEL_ID || '';
 config.NFT_BOOK_LIKER_LAND_ART_STRIPE_WALLET = '';
 config.SLACK_OUT_OF_STOCK_NOTIFICATION_THRESHOLD = 5;
 

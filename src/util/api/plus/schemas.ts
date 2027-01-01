@@ -13,6 +13,7 @@ import {
   PLUS_SETTLE_BOOK_SKIP_REASONS,
   PLUS_SETTLE_PAYOUT_OUTCOMES,
 } from './settle';
+import type { AffiliatePayoutRow } from './affiliatePayout';
 
 // Only the trial lengths the site offers: a short free trial is an abuse vector.
 const TrialPeriodDaysSchema = z.union([
@@ -428,6 +429,45 @@ export const PlusSweepResponseSchema = z.object({
   paidCount: z.number(),
   stillPendingCount: z.number(),
   paidCents: z.number(),
+});
+
+// Admin Plus affiliate commission payout (POST /plus/admin/affiliate/settle).
+export const PlusAffiliateSettleBodySchema = z.object({
+  // The month a batch is labelled with; defaults to the previous calendar month (UTC).
+  periodId: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'INVALID_PERIOD_ID').optional(),
+  dryRun: z.boolean().optional(),
+});
+
+export const PlusAffiliateSettleResponseSchema = z.object({
+  success: z.literal(true),
+  dryRun: z.boolean(),
+  periodId: z.string(),
+  currency: z.string(),
+  paidCents: z.number(),
+  pendingCents: z.number(),
+  paidCount: z.number(),
+  pendingCount: z.number(),
+  settledCount: z.number(),
+  blockedCount: z.number(),
+  unresolvedCount: z.number(),
+  transfers: z.array(z.object({
+    stripeConnectAccountId: z.string(),
+    channel: z.string(),
+    accountName: z.string(),
+    amountCents: z.number(),
+    subscriptionIds: z.array(z.string()),
+    transferId: z.string().optional(),
+  })),
+  // Not validated: the cells come from Airtable,
+  // and a mismatch would hide the result of a run that already transferred.
+  rows: z.array(z.custom<AffiliatePayoutRow>()),
+  needsFix: z.array(z.object({
+    subscriptionId: z.string(),
+    transferId: z.string().optional(),
+    reason: z.string(),
+  })),
+  // Whether the whole Slack report was delivered; always false on a dry run.
+  isReported: z.boolean(),
 });
 
 // Publisher Plus reading revenue-share report (GET /likernft/book/user/plus-reading/report).

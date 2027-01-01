@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop, no-restricted-syntax */
 import axios from 'axios';
 
 import { getBook3NFTClassPageURL } from './liker-land';
@@ -21,6 +22,7 @@ import {
   NFT_BOOK_SALES_INVALID_CHANNEL_ID_NOTIFICATION_WEBHOOK,
   NFT_BOOK_SALES_OUT_OF_STOCK_NOTIFICATION_WEBHOOK,
   NFT_BOOK_SALES_TRANSFER_FAILED_NOTIFICATION_WEBHOOK,
+  PLUS_AFFILIATE_PAYOUT_NOTIFICATION_CHANNEL_ID,
   PLUS_SUBSCRIPTION_NOTIFICATION_WEBHOOK,
   PUBLISHING_SLACK_BOT_TOKEN,
   PUBLISHING_SLACK_SIGNING_SECRET,
@@ -43,6 +45,11 @@ import {
 import type { AdminBookInfo } from './api/likernft/book/adminInfo';
 import { getBookTimestampMillis } from './api/likernft/book/cms';
 import type { BookTippingResult } from './api/likernft/book/tipping';
+import type {
+  AffiliatePayoutOutcome,
+  AffiliatePayoutRow,
+  PlusAffiliatePayoutReport,
+} from './api/plus/affiliatePayout';
 import type { PlusAffiliateListEntry } from './api/plus/slack';
 import type { CommissionType, NFTBookPrice } from '../types/book';
 import type { LikerPlusProvider } from '../types/user';
@@ -54,6 +61,11 @@ const REVENUECAT_DASHBOARD_URL = 'https://app.revenuecat.com/';
 // Sale notifications are awaited ahead of buyer emails that webhook retries would skip,
 // so a stalled Slack request must not hold them up.
 const SLACK_WEBHOOK_TIMEOUT_MS = 5000;
+
+const SLACK_REPORT_TIMEOUT_MS = 10000;
+
+// Slack truncates message text past 40,000 characters and advises staying under 4,000.
+const SLACK_REPORT_TEXT_LIMIT = 3500;
 
 function getStripeDashboardURL(path: string) {
   return `https://dashboard.stripe.com${IS_TESTNET ? '/test' : ''}${path}`;
@@ -79,7 +91,27 @@ const IS_LISTING_NOTIFICATION_ENABLED = !!(
   PUBLISHING_SLACK_BOT_TOKEN && NFT_BOOK_LISTING_NOTIFICATION_CHANNEL_ID
 );
 
-// chat.postMessage answers HTTP 200 even on failure, so check `ok` and throw.
+// Slack answers HTTP 200 even on failure, so check `ok` and throw.
+async function callSlackBotAPI(
+  method: string,
+  body: Record<string, unknown> | URLSearchParams,
+  timeout: number,
+) {
+  let data;
+  try {
+    ({ data } = await axios.post(`https://slack.com/api/${method}`, body, {
+      headers: { Authorization: `Bearer ${PUBLISHING_SLACK_BOT_TOKEN}` },
+      timeout,
+    }));
+  } catch (err) {
+    // Axios errors carry the request config, so rethrow without the token header
+    const { code, response } = err as { code?: string; response?: { status?: number } };
+    throw new Error(`Slack ${method} request failed: ${response?.status || code || 'unknown'}`);
+  }
+  if (!data?.ok) throw new Error(`Slack ${method} failed: ${data?.error}`);
+  return data;
+}
+
 // Callers await this before replying to slash commands, which Slack cuts off at 3s.
 async function postSlackBotMessage({
   channel,
@@ -92,26 +124,43 @@ async function postSlackBotMessage({
   blocks?: unknown[];
   threadTs?: string;
 }): Promise<string> {
-  let data;
-  try {
-    ({ data } = await axios.post('https://slack.com/api/chat.postMessage', {
-      channel,
-      text,
-      blocks,
-      thread_ts: threadTs,
-      unfurl_links: false,
-      unfurl_media: false,
-    }, {
-      headers: { Authorization: `Bearer ${PUBLISHING_SLACK_BOT_TOKEN}` },
-      timeout: 2500,
-    }));
-  } catch (err) {
-    // Axios errors carry the request config, so rethrow without the token header
-    const { code, response } = err as { code?: string; response?: { status?: number } };
-    throw new Error(`Slack chat.postMessage request failed: ${response?.status || code || 'unknown'}`);
-  }
-  if (!data?.ok) throw new Error(`Slack chat.postMessage failed: ${data?.error}`);
+  const data = await callSlackBotAPI('chat.postMessage', {
+    channel,
+    text,
+    blocks,
+    thread_ts: threadTs,
+    unfurl_links: false,
+    unfurl_media: false,
+  }, 2500);
   return data.ts;
+}
+
+// The upload URL is single-use and pre-signed, so the content request carries no token
+async function uploadSlackThreadFile({
+  channel, threadTs, filename, content,
+}: {
+  channel: string; threadTs: string; filename: string; content: string;
+}) {
+  const body = Buffer.from(content);
+  const { upload_url: uploadUrl, file_id: id } = await callSlackBotAPI(
+    'files.getUploadURLExternal',
+    new URLSearchParams({ filename, length: String(body.length) }),
+    SLACK_REPORT_TIMEOUT_MS,
+  );
+  try {
+    await axios.post(uploadUrl, body, {
+      headers: { 'Content-Type': 'application/octet-stream' },
+      timeout: SLACK_REPORT_TIMEOUT_MS,
+    });
+  } catch (err) {
+    const { code, response } = err as { code?: string; response?: { status?: number } };
+    throw new Error(`Slack file upload failed: ${response?.status || code || 'unknown'}`);
+  }
+  await callSlackBotAPI('files.completeUploadExternal', {
+    files: [{ id, title: filename }],
+    channel_id: channel,
+    thread_ts: threadTs,
+  }, SLACK_REPORT_TIMEOUT_MS);
 }
 
 // response_url embeds its own token, so failures are rethrown without the request config
@@ -1081,4 +1130,93 @@ export function createBookInfoSlackBlocks(book: AdminBookInfo) {
     });
   }
   return blocks;
+}
+
+function formatUnpaidAffiliateLines(
+  rows: AffiliatePayoutRow[],
+  outcome: AffiliatePayoutOutcome,
+): string[] {
+  const idsByReason = new Map<string, string[]>();
+  rows.filter((row) => row.outcome === outcome).forEach((row) => {
+    const key = `${row.channel} — ${row.note}`;
+    idsByReason.set(key, [...(idsByReason.get(key) || []), row.subscriptionId]);
+  });
+  return [...idsByReason].flatMap(([reason, ids]) => [
+    `• ${escapeSlackText(reason)} (${ids.length})`,
+    ...ids.map((id) => `    ${id}`),
+  ]);
+}
+
+function chunkLines(lines: string[], limit: number): string[] {
+  const chunks: string[] = [];
+  lines.forEach((line) => {
+    const last = chunks.length - 1;
+    if (last >= 0 && chunks[last].length + line.length < limit) chunks[last] += `\n${line}`;
+    else chunks.push(line);
+  });
+  return chunks;
+}
+
+/**
+ * Posts one payout run: the total, with the applied CSV and the unpaid subscriptions in its thread.
+ * Never throws, since the transfers are already made; returns whether all of it was delivered.
+ */
+export async function sendPlusAffiliatePayoutSlackReport(
+  report: PlusAffiliatePayoutReport,
+  appliedCSV: string,
+): Promise<boolean> {
+  const channel = PLUS_AFFILIATE_PAYOUT_NOTIFICATION_CHANNEL_ID;
+  if (!PUBLISHING_SLACK_BOT_TOKEN || !channel) return false;
+  const {
+    periodId, rows, needsFix, paidCents, paidCount, pendingCents, pendingCount, transfers,
+  } = report;
+  const formatUSD = (cents: number) => `${(cents / 100).toFixed(2)} USD`;
+
+  let isDelivered = true;
+  const attempt = async (send: () => Promise<unknown>) => {
+    try {
+      await send();
+    } catch (err) {
+      isDelivered = false;
+      // eslint-disable-next-line no-console
+      console.error('Plus affiliate payout Slack report failed:', err);
+    }
+  };
+
+  const thread = { ts: '' };
+  await attempt(async () => {
+    thread.ts = await postSlackBotMessage({
+      channel,
+      text: [
+        `3ook.com Subscriptions Affiliate Payout - ${periodId.replace('-', '/')}`,
+        `Total: ${formatUSD(paidCents)}`,
+        `${transfers.length} transfer(s), ${paidCount} subscription(s)`,
+        pendingCount ? `Pending: ${formatUSD(pendingCents)}, ${pendingCount} subscription(s)` : '',
+        needsFix.length ? `⚠️ ${needsFix.length} item(s) need a manual fix, see thread` : '',
+      ].filter(Boolean).join('\n'),
+    });
+  });
+  const threadTs = thread.ts;
+  if (!threadTs) return false;
+
+  if (paidCount) {
+    await attempt(() => uploadSlackThreadFile({
+      channel, threadTs, filename: `affiliate-payout-${periodId}-applied.csv`, content: appliedCSV,
+    }));
+  }
+  const messages = [
+    {
+      title: '⚠️ Needs manual fix',
+      lines: needsFix.map(({ subscriptionId, transferId, reason }) => (
+        `• ${subscriptionId}${transferId ? ` (${transferId})` : ''}: ${escapeSlackText(reason)}`
+      )),
+    },
+    { title: 'Pending', lines: formatUnpaidAffiliateLines(rows, 'pending') },
+    { title: 'Blocked', lines: formatUnpaidAffiliateLines(rows, 'blocked') },
+  ].filter(({ lines }) => lines.length)
+    .flatMap(({ title, lines }) => chunkLines([`*${title}*`, ...lines], SLACK_REPORT_TEXT_LIMIT));
+  for (const text of messages) {
+    await attempt(() => postSlackBotMessage({ channel, text, threadTs }));
+  }
+  return isDelivered;
 }

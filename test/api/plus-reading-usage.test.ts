@@ -261,8 +261,7 @@ describe('POST /plus/reading/usage', () => {
     expect(first.data.results).toEqual([{ dayId: '2026-03-10', applied: true }]);
     expect(await readDayReading()).toBe(1000);
 
-    // Same id, different value: deduped, so the rollup must NOT change (stub increment
-    // is identity, so a non-deduped re-write would overwrite to 5000).
+    // Same id, different value: deduped, so the rollup must NOT change.
     const dup = await post(entry('key-1', 5000), AUTH_HEADER);
     expect(dup.data.results).toEqual([{ dayId: '2026-03-10', applied: false }]);
     expect(await readDayReading()).toBe(1000);
@@ -270,7 +269,7 @@ describe('POST /plus/reading/usage', () => {
     // A fresh id applies again.
     const fresh = await post(entry('key-2', 5000), AUTH_HEADER);
     expect(fresh.data.results).toEqual([{ dayId: '2026-03-10', applied: true }]);
-    expect(await readDayReading()).toBe(5000);
+    expect(await readDayReading()).toBe(6000);
   });
 
   it('records a batch of entries in one request', async () => {
