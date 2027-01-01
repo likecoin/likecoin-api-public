@@ -1,10 +1,16 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
+import type { ParamsDictionary } from 'express-serve-static-core';
 import RateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 import { TEST_MODE } from '../../../constant';
 import { jwtAuth } from '../../../middleware/jwt';
-import { validateBody } from '../../../middleware/validate';
-import { BookMetadataSuggestBodySchema } from '../../../util/api/likernft/book/schemas';
+import { validateBody, validateQuery } from '../../../middleware/validate';
+import { searchBookPeople } from '../../../util/api/likernft/book/people';
+import {
+  BookMetadataSuggestBodySchema,
+  BookPeopleSuggestQuerySchema,
+  type BookPeopleSuggestQuery,
+} from '../../../util/api/likernft/book/schemas';
 import { suggestBookMetadata } from '../../../util/api/likernft/book/suggest';
 
 const router = Router();
@@ -25,6 +31,26 @@ router.post(
     try {
       const result = await suggestBookMetadata(req.body);
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Authors and publishers of existing listings, for the publish form to offer
+// while a name is typed. Authenticated only to keep it off the open web.
+router.get(
+  '/people',
+  jwtAuth('write:nftbook'),
+  validateQuery(BookPeopleSuggestQuerySchema),
+  async (
+    req: Request<ParamsDictionary, unknown, unknown, BookPeopleSuggestQuery>,
+    res,
+    next,
+  ) => {
+    try {
+      const list = await searchBookPeople(req.query);
+      res.json({ list });
     } catch (err) {
       next(err);
     }

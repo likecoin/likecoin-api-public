@@ -1,6 +1,7 @@
+import type { z } from 'zod';
+import type { BookContributorEntry } from '../util/api/likernft/book/classification';
 // NFT Book purchase and listing related types
 
-import type { z } from 'zod';
 import type {
   BookContributorSchema,
   BookLocalizedCopySchema,
@@ -272,6 +273,10 @@ export interface NFTBookListingInfo {
   image?: string;
   publisher?: BookContributor;
   genre?: string;
+  // Every category, primary first; `genre` stays the primary for older clients.
+  genres?: string[];
+  // Everyone credited with a role, authors included; `author` stays their summary.
+  contributors?: BookContributorEntry[];
   timestamp?: { toMillis: () => number };
   isHidden?: boolean;
   // Unlike `isHidden`, which only unlists, this 404s the listing to the public

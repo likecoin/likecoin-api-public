@@ -111,6 +111,22 @@ describe('book metadata suggestion', () => {
     expect(genre).toBe('Cooking');
   });
 
+  it('returns up to three genres, best fit first, with the first as genre', async () => {
+    mockModelJSON({ genres: ['Fiction', 'History', 'Fiction', 'Sci-Fi', 'Poetry', 'Art'], keywords: [] });
+    const { genre, genres } = await suggestBookMetadata({ title: 'Book' } as any);
+
+    expect(genres).toEqual(['Fiction', 'History', 'Poetry']);
+    expect(genre).toBe('Fiction');
+  });
+
+  it('falls back to Other when no answered genre is in the category list', async () => {
+    mockModelJSON({ genres: ['Sci-Fi'], keywords: [] });
+    const { genre, genres } = await suggestBookMetadata({ title: 'Book' } as any);
+
+    expect(genres).toEqual(['Other']);
+    expect(genre).toBe('Other');
+  });
+
   it('tolerates a response missing the keywords array', async () => {
     mockModelJSON({ genre: 'Fiction' });
     const { keywords } = await suggestBookMetadata({ title: 'Book' } as any);
